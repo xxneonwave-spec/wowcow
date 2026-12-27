@@ -1,85 +1,4 @@
-// 1. QUICKSAND
-elements.quicksand = {
-    color: ["#d6b98b", "#cbb082", "#dec194"],
-    behavior: [
-        "XX|XX|XX",
-        "M2%10|XX|M2%10",
-        "M2|M1|M2"
-    ],
-    category: "land",
-    state: "solid",
-    density: 1100, // Lighter than humans, rocks, and metals so they sink right through it
-    viscosity: 8000,
-    reactions: {
-        "water": { elem1: "mud", elem2: "mud", chance: 0.2 },
-        "fire": { elem1: "glass", tempMin: 1700 }
-    }
-};
-
-// 2. CAT
-elements.cat = {
-    color: ["#f4a460", "#555555", "#ffffff", "#2b2b2b", "#d2b48c"],
-    behavior: [
-        "XX|XX|XX",
-        "M2%15|XX|M2%15",
-        "XX|M1|XX"
-    ],
-    category: "life",
-    state: "solid",
-    density: 1050,
-    tempHigh: 120,
-    stateHigh: "cooked_meat",
-    tempLow: -18,
-    stateLow: "frozen_meat",
-    burn: 40,
-    burnTime: 100,
-    burnInto: "cooked_meat",
-    breakInto: "blood",
-    reactions: {
-        "rat": { elem2: "blood", chance: 0.5 },
-        "milk": { elem2: null, chance: 0.4 },
-        "fish": { elem2: null, chance: 0.4 },
-        "water": { elem1: "cat", func: (pixel) => { tryMove(pixel, pixel.x, pixel.y - 2); } } // Jumps away from water!
-    }
-};
-
-// 3. COW
-elements.cow = {
-    color: ["#ffffff", "#3b2f2f", "#8b5a2b"],
-    behavior: [
-        "XX|XX|XX",
-        "M2%8|XX|M2%8",
-        "XX|M1|XX"
-    ],
-    category: "life",
-    state: "solid",
-    density: 1200,
-    tempHigh: 120,
-    stateHigh: "cooked_meat",
-    tempLow: -18,
-    stateLow: "frozen_meat",
-    burn: 40,
-    burnTime: 120,
-    burnInto: "cooked_meat",
-    breakInto: "blood",
-    reactions: {
-        "grass": { elem2: null, chance: 0.3 },
-        "wheat": { elem2: null, chance: 0.3 },
-        "hay": { elem2: null, chance: 0.3 }
-    },
-    tick: function(pixel) {
-        // Occasionally produces milk underneath/beside itself if space is open
-        if (Math.random() < 0.003) {
-            if (isEmpty(pixel.x, pixel.y + 1)) {
-                createPixel("milk", pixel.x, pixel.y + 1);
-            } else if (isEmpty(pixel.x + 1, pixel.y)) {
-                createPixel("milk", pixel.x + 1, pixel.y);
-            }
-        }
-    }
-};
-
-// 4. CLEANIE (1-pixel light-brownish peach healer/purifier creature)
+// 1. UPDATE CLEANIE (dies to stench & acid_gas, shoots horizontal lasers at bawees!)
 elements.cleanie = {
     color: ["#e8b89a", "#dfa989", "#eebfa2"],
     behavior: [
@@ -109,14 +28,16 @@ elements.cleanie = {
         // Grows grass on dirt and revives dead plants
         "dirt": { elem2: "grass", chance: 0.35 },
         "dead_plant": { elem2: "plant", chance: 0.8 },
-        // Dies to lethal hazards like humans and leaves blood
+        // Lethal hazards (now includes stench & acid_gas!)
+        "stench": { elem1: "blood" },
+        "acid_gas": { elem1: "blood" },
         "acid": { elem1: "blood" },
         "lava": { elem1: "cooked_meat" },
         "poison": { elem1: "blood" },
         "virus": { elem1: "blood" }
     },
     tick: function(pixel) {
-        // Also waters/sprouts grass directly below its feet as it walks
+        // Sprout grass or revive dead plants under feet
         if (Math.random() < 0.15 && !outOfBounds(pixel.x, pixel.y + 1)) {
             let below = pixelMap[pixel.x][pixel.y + 1];
             if (below) {
@@ -127,18 +48,141 @@ elements.cleanie = {
                 }
             }
         }
+
+        // Scan horizontally left and right for Bawees and shoot a horizontal laser!
+        if (Math.random() < 0.25) {
+            for (let dir of [-1, 1]) {
+                for (let dist = 1; dist <= 25; dist++) {
+                    let checkX = pixel.x + dir * dist;
+                    if (outOfBounds(checkX, pixel.y)) break;
+                    let target = pixelMap[checkX][pixel.y];
+                    if (target) {
+                        if (target.element === "bawee") {
+                            let spawnX = pixel.x + dir;
+                            if (!outOfBounds(spawnX, pixel.y) && isEmpty(spawnX, pixel.y)) {
+                                createPixel("laser", spawnX, pixel.y);
+                                let beam = pixelMap[spawnX][pixel.y];
+                                if (beam) {
+                                    beam.vx = dir * 2;
+                                    beam.vy = 0;
+                                }
+                            }
+                        }
+                        break; // Stop scanning past any solid obstacle
+                    }
+                }
+            }
+        }
     }
 };
 
-// Releases blood when erased/killed with the Erase tool (just like humans!)
+// 2. BAWEE (Releases stench, kills plants, dies to Cleanie lasers)
+elements.bawee = {
+    color: ["#5c6b3c", "#46522d", "#6e7f49"],
+    behavior: [
+        "XX|CR:stench%3|XX",
+        "M2%20|XX|M2%20",
+        "XX|M1|XX"
+    ],
+    category: "life",
+    state: "solid",
+    density: 1050,
+    tempHigh: 110,
+    stateHigh: "cooked_meat",
+    tempLow: -15,
+    stateLow: "frozen_meat",
+    burn: 60,
+    burnTime: 70,
+    burnInto: "ash",
+    breakInto: "blood",
+    reactions: {
+        // Kills plants and turns grass into dirt
+        "plant": { elem2: "dead_plant", chance: 0.7 },
+        "grass": { elem2: "dirt", chance: 0.6 },
+        "sapling": { elem2: "dead_plant", chance: 0.8 },
+        "vine": { elem2: "dead_plant", chance: 0.7 },
+        "flower_seed": { elem2: "dead_plant", chance: 0.7 },
+        // Dies if hit by a laser
+        "laser": { elem1: "blood", elem2: null }
+    },
+    tick: function(pixel) {
+        // Also kills grass/plants right beneath its feet
+        if (Math.random() < 0.2 && !outOfBounds(pixel.x, pixel.y + 1)) {
+            let below = pixelMap[pixel.x][pixel.y + 1];
+            if (below) {
+                if (below.element === "grass") changePixel(below, "dirt");
+                else if (below.element === "plant") changePixel(below, "dead_plant");
+            }
+        }
+    }
+};
+
+// 3. GHAST (5-pixel floating creature that flies around & shoots heat_ray downward)
+elements.ghast = {
+    color: ["#f5f5f5", "#e2e2e2", "#d6d6d6"],
+    behavior: [
+        "M2%10|M2%8|M2%10",
+        "M2%15|XX|M2%15",
+        "M2%10|M2%8|M2%10"
+    ],
+    category: "life",
+    state: "solid",
+    density: 100,
+    tempHigh: 400,
+    stateHigh: "ash",
+    burn: 20,
+    burnTime: 100,
+    burnInto: "ash",
+    breakInto: "ash",
+    onPlace: function(pixel) {
+        // Spawns a 5-pixel plus-shaped Ghast body when placed
+        const offsets = [
+            [0, -1],
+            [-1, 0], [1, 0],
+            [0, 1]
+        ];
+        for (let [dx, dy] of offsets) {
+            let nx = pixel.x + dx;
+            let ny = pixel.y + dy;
+            if (!outOfBounds(nx, ny) && isEmpty(nx, ny)) {
+                createPixel("ghast", nx, ny);
+            }
+        }
+    },
+    tick: function(pixel) {
+        // Hover and drift around the sky
+        if (Math.random() < 0.35) {
+            let dx = Math.floor(Math.random() * 3) - 1;
+            let dy = Math.floor(Math.random() * 3) - 1;
+            // Gently prefer staying in the upper half of the screen
+            if (pixel.y > height * 0.55 && Math.random() < 0.6) dy = -1;
+            tryMove(pixel, pixel.x + dx, pixel.y + dy);
+        }
+
+        // Shoot heat_ray straight downward toward the ground
+        if (Math.random() < 0.04) {
+            let fireY = pixel.y + 2;
+            if (!outOfBounds(pixel.x, fireY) && isEmpty(pixel.x, fireY)) {
+                createPixel("heat_ray", pixel.x, fireY);
+                let ray = pixelMap[pixel.x][fireY];
+                if (ray) {
+                    ray.vx = 0;
+                    ray.vy = 2;
+                }
+            }
+        }
+    }
+};
+
+// Releases blood when Cleanie or Bawee is erased with the Erase tool
 if (typeof onPixelDelete === "function") {
     const _oldDelete = onPixelDelete;
     onPixelDelete = function(pixel) {
-        let wasCleanie = pixel && pixel.element === "cleanie";
+        let shouldBleed = pixel && (pixel.element === "cleanie" || pixel.element === "bawee");
         let x = pixel ? pixel.x : 0;
         let y = pixel ? pixel.y : 0;
         _oldDelete.apply(this, arguments);
-        if (wasCleanie && isEmpty(x, y)) {
+        if (shouldBleed && isEmpty(x, y)) {
             createPixel("blood", x, y);
         }
     };
