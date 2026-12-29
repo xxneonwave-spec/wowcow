@@ -1,7 +1,7 @@
 // Global lock so Ghast spawns strictly 5 pixels per click
 let spawningGhast = false;
 
-// 1. CLEANIE (Jumps over pixels, swims in water, purifies dirty elements, shoots lasers at Bawees!)
+// 1. CLEANIE (Jumps, swims, purifies, shoots Bawees, and picks up STAFFs to fly!)
 elements.cleanie = {
     color: ["#e8b89a", "#dfa989", "#eebfa2"],
     behavior: [
@@ -21,6 +21,8 @@ elements.cleanie = {
     burnInto: "cooked_meat",
     breakInto: "blood",
     reactions: {
+        // Pick up a Staff to become a flying Staff Cleanie!
+        "staff": { elem1: "staff_cleanie", elem2: null },
         // Purifies dirty water and dirty elements
         "dirty_water": { elem2: "water", chance: 0.8 },
         "slime": { elem2: "water", chance: 0.6 },
@@ -40,9 +42,9 @@ elements.cleanie = {
         "virus": { elem1: "blood" }
     },
     tick: function(pixel) {
-        const waterTypes = ["water", "salt_water", "sugar_water", "dirty_water", "mercury", "honey", "sap", "caramel", "blood", "milk", "juice", "pool_water", "magma", "slime", "mayo", "vinegar", "ketchup"];
+        const waterTypes = ["water", "salt_water", "sugar_water", "dirty_water"];
 
-        // 1. SWIMMING: If inside or touching water, swim upward and horizontally
+        // 1. SWIMMING
         let inWater = false;
         for (let [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) {
             let nx = pixel.x + dx;
@@ -54,18 +56,16 @@ elements.cleanie = {
         }
         if (inWater && Math.random() < 0.65) {
             let swimDir = Math.random() < 0.5 ? -1 : 1;
-            // Swim up to stay afloat, or paddle sideways
             if (!tryMove(pixel, pixel.x + swimDir, pixel.y - 1)) {
                 tryMove(pixel, pixel.x, pixel.y - 1);
             }
         }
 
-        // 2. JUMPING: Hop over 1-pixel or 2-pixel ledges in front of it
+        // 2. JUMPING
         if (!inWater && Math.random() < 0.3) {
             let dir = Math.random() < 0.5 ? -1 : 1;
             let frontX = pixel.x + dir;
             if (!outOfBounds(frontX, pixel.y) && !isEmpty(frontX, pixel.y)) {
-                // Check if there is a 1-high or 2-high ledge it can jump onto
                 if (!outOfBounds(frontX, pixel.y - 1) && isEmpty(frontX, pixel.y - 1) && isEmpty(pixel.x, pixel.y - 1)) {
                     tryMove(pixel, frontX, pixel.y - 1);
                 } else if (!outOfBounds(frontX, pixel.y - 2) && isEmpty(frontX, pixel.y - 2) && isEmpty(pixel.x, pixel.y - 1) && isEmpty(pixel.x, pixel.y - 2)) {
@@ -74,24 +74,18 @@ elements.cleanie = {
             }
         }
 
-        // 3. PLANT CARE: Sprout grass or revive dead plants under feet
+        // 3. PLANT CARE
         if (Math.random() < 0.15 && !outOfBounds(pixel.x, pixel.y + 1)) {
             let below = pixelMap[pixel.x][pixel.y + 1];
             if (below) {
-                if (below.element === "dirt") {
-                    changePixel(below, "grass");
-                } else if (below.element === "dead_plant") {
-                    changePixel(below, "plant");
-                }
+                if (below.element === "dirt") changePixel(below, "grass");
+                else if (below.element === "dead_plant") changePixel(below, "plant");
             }
         }
 
-        // 4. COMBAT: Scan horizontally and diagonally upward for flying Bawees and shoot lasers!
+        // 4. COMBAT: Shoot Bawees
         if (Math.random() < 0.25) {
-            const dirs = [
-                [-1, 0], [1, 0],
-                [-1, -1], [1, -1]
-            ];
+            const dirs = [[-1, 0], [1, 0], [-1, -1], [1, -1]];
             for (let [dx, dy] of dirs) {
                 for (let dist = 1; dist <= 25; dist++) {
                     let checkX = pixel.x + dx * dist;
@@ -119,7 +113,94 @@ elements.cleanie = {
     }
 };
 
-// 2. BAWEE (Flies in the air, releases stench, kills plants, drops dust & algae over water!)
+// 2. STAFF & STAFF CLEANIE (Rides the staff in the sky and shoots Ghasts & Bawees!)
+elements.staff = {
+    color: ["#d4af37", "#8b5a2b", "#f7e08b"],
+    behavior: [
+        "XX|XX|XX",
+        "XX|XX|XX",
+        "XX|M1|XX"
+    ],
+    category: "weapons",
+    state: "solid",
+    density: 900,
+    tempHigh: 600,
+    stateHigh: "ash",
+    reactions: {
+        "cleanie": { elem1: "staff_cleanie", elem2: null }
+    }
+};
+
+elements.staff_cleanie = {
+    color: ["#f5d08a", "#e8b89a", "#ffe699"],
+    behavior: [
+        "M2%15|M2%10|M2%15",
+        "M2%25|XX|M2%25",
+        "M2%15|M2%8|M2%15"
+    ],
+    category: "life",
+    state: "solid",
+    density: 300,
+    tempHigh: 120,
+    stateHigh: "staff",
+    burn: 30,
+    burnTime: 80,
+    burnInto: "staff",
+    breakInto: "staff",
+    reactions: {
+        "dirty_water": { elem2: "water", chance: 0.8 },
+        "stench": { elem2: null, chance: 0.5 },
+        "acid": { elem1: "staff" },
+        "lava": { elem1: "staff" }
+    },
+    tick: function(pixel) {
+        // Fly and soar through the sky
+        if (Math.random() < 0.45) {
+            let dx = Math.floor(Math.random() * 3) - 1;
+            let dy = Math.floor(Math.random() * 3) - 1;
+            if (pixel.y > height * 0.6 && Math.random() < 0.65) dy = -1;
+            tryMove(pixel, pixel.x + dx, pixel.y + dy);
+        }
+
+        // Leave a tiny golden sparkle trail while riding the staff
+        if (Math.random() < 0.08 && !outOfBounds(pixel.x, pixel.y + 1) && isEmpty(pixel.x, pixel.y + 1)) {
+            createPixel("star", pixel.x, pixel.y + 1);
+        }
+
+        // Aim in all 8 directions to blast Ghasts and Bawees!
+        if (Math.random() < 0.35) {
+            const dirs = [
+                [-1, 0], [1, 0], [0, -1], [0, 1],
+                [-1, -1], [1, -1], [-1, 1], [1, 1]
+            ];
+            for (let [dx, dy] of dirs) {
+                for (let dist = 1; dist <= 30; dist++) {
+                    let checkX = pixel.x + dx * dist;
+                    let checkY = pixel.y + dy * dist;
+                    if (outOfBounds(checkX, checkY)) break;
+                    let target = pixelMap[checkX][checkY];
+                    if (target) {
+                        if (target.element === "ghast" || target.element === "bawee") {
+                            let spawnX = pixel.x + dx;
+                            let spawnY = pixel.y + dy;
+                            if (!outOfBounds(spawnX, spawnY) && isEmpty(spawnX, spawnY)) {
+                                createPixel("laser", spawnX, spawnY);
+                                let beam = pixelMap[spawnX][spawnY];
+                                if (beam) {
+                                    beam.vx = dx * 3;
+                                    beam.vy = dy * 3;
+                                }
+                            }
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+    }
+};
+
+// 3. BAWEE (Flies, releases stench, kills plants, drops dust & algae over water)
 elements.bawee = {
     color: ["#5c6b3c", "#46522d", "#6e7f49"],
     behavior: [
@@ -147,14 +228,12 @@ elements.bawee = {
         "laser": { elem1: "blood", elem2: null }
     },
     tick: function(pixel) {
-        // Hover and buzz around in the air
         if (Math.random() < 0.3) {
             let dx = Math.floor(Math.random() * 3) - 1;
             let dy = Math.floor(Math.random() * 3) - 1;
             tryMove(pixel, pixel.x + dx, pixel.y + dy);
         }
 
-        // Wilt plants right beneath it
         if (Math.random() < 0.2 && !outOfBounds(pixel.x, pixel.y + 1)) {
             let below = pixelMap[pixel.x][pixel.y + 1];
             if (below) {
@@ -163,7 +242,6 @@ elements.bawee = {
             }
         }
 
-        // Scan downward: if flying over water, drop dust and algae!
         if (Math.random() < 0.08) {
             const waterTypes = ["water", "salt_water", "sugar_water", "dirty_water"];
             for (let dist = 1; dist <= 30; dist++) {
@@ -178,14 +256,14 @@ elements.bawee = {
                             createPixel(dropElem, pixel.x, dropY);
                         }
                     }
-                    break; // Stop scanning if it hits solid ground/ceiling first
+                    break;
                 }
             }
         }
     }
 };
 
-// 3. GHAST (Fixed with global lock: spawns strictly 5 pixels per click!)
+// 4. GHAST (Fixed 5-pixel spawn, flies & shoots heat_ray downward, dies to lasers)
 elements.ghast = {
     color: ["#f5f5f5", "#e2e2e2", "#d6d6d6"],
     behavior: [
@@ -202,14 +280,13 @@ elements.ghast = {
     burnTime: 100,
     burnInto: "ash",
     breakInto: "ash",
+    reactions: {
+        "laser": { elem1: "ash", elem2: null }
+    },
     onPlace: function(pixel) {
         if (spawningGhast) return;
         spawningGhast = true;
-        const offsets = [
-            [0, -1],
-            [-1, 0], [1, 0],
-            [0, 1]
-        ];
+        const offsets = [[0, -1], [-1, 0], [1, 0], [0, 1]];
         for (let [dx, dy] of offsets) {
             let nx = pixel.x + dx;
             let ny = pixel.y + dy;
@@ -240,6 +317,113 @@ elements.ghast = {
         }
     }
 };
+
+// 5. RIFT & RIFT2 (Rift spawns Ghasts, and Rift <-> Rift2 teleport things back and forth!)
+function handleRiftTeleport(pixel, targetRiftName) {
+    const neighbors = [[0, -1], [0, 1], [-1, 0], [1, 0]];
+    let exits = [];
+    for (let x = 0; x < width; x++) {
+        for (let y = 0; y < height; y++) {
+            if (pixelMap[x][y] && pixelMap[x][y].element === targetRiftName) {
+                exits.push(pixelMap[x][y]);
+            }
+        }
+    }
+    if (exits.length === 0) return;
+
+    for (let [dx, dy] of neighbors) {
+        let nx = pixel.x + dx;
+        let ny = pixel.y + dy;
+        if (outOfBounds(nx, ny)) continue;
+        let traveler = pixelMap[nx][ny];
+        if (!traveler) continue;
+        if (traveler.element === "rift" || traveler.element === "rift2") continue;
+        if (traveler.tpCooldown && pixelTicks - traveler.tpCooldown < 15) continue;
+
+        let dest = exits[Math.floor(Math.random() * exits.length)];
+        for (let [edx, edy] of neighbors) {
+            let tx = dest.x + edx;
+            let ty = dest.y + edy;
+            if (!outOfBounds(tx, ty) && isEmpty(tx, ty)) {
+                movePixel(traveler, tx, ty);
+                traveler.tpCooldown = pixelTicks;
+                break;
+            }
+        }
+    }
+}
+
+elements.rift = {
+    color: ["#7b2cbf", "#9d4edd", "#5a189a", "#c77dff"],
+    behavior: behaviors.WALL,
+    category: "special",
+    state: "solid",
+    density: 99999,
+    hardness: 1,
+    tick: function(pixel) {
+        // Periodically spawns a Ghast out of the Rift
+        if (Math.random() < 0.006) {
+            let spawnY = pixel.y - 2;
+            if (!outOfBounds(pixel.x, spawnY) && isEmpty(pixel.x, spawnY)) {
+                createPixel("ghast", pixel.x, spawnY);
+            }
+        }
+        // Two-way teleportation to RIFT2
+        handleRiftTeleport(pixel, "rift2");
+    }
+};
+
+elements.rift2 = {
+    color: ["#00b4d8", "#0077b6", "#48cae4", "#90e0ef"],
+    behavior: behaviors.WALL,
+    category: "special",
+    state: "solid",
+    density: 99999,
+    hardness: 1,
+    tick: function(pixel) {
+        // Two-way teleportation back to RIFT
+        handleRiftTeleport(pixel, "rift");
+    }
+};
+
+// 6. REAL STAR ELEMENTS (Spawn sparkling stars where placed!)
+const starCatalog = {
+    rigel:      { color: ["#a8d5ff", "#cbe6ff", "#82c0ff"], temp: 3000 },
+    betelgeuse: { color: ["#ff5722", "#ff7043", "#d84315"], temp: 2200 },
+    bellatrix:  { color: ["#b3dcff", "#d6ecff", "#99ccff"], temp: 2800 },
+    sirius:     { color: ["#ffffff", "#e6f5ff", "#ccebff"], temp: 2600 },
+    vega:       { color: ["#d9f0ff", "#ffffff", "#b8e2ff"], temp: 2600 },
+    polaris:    { color: ["#fff7cc", "#ffeb99", "#ffffff"], temp: 2400 },
+    antares:    { color: ["#ff3d00", "#ff6e40", "#bf360c"], temp: 2100 },
+    altair:     { color: ["#f2f9ff", "#ffffff", "#d9edff"], temp: 2500 }
+};
+
+for (let [starName, info] of Object.entries(starCatalog)) {
+    elements[starName] = {
+        color: info.color,
+        behavior: behaviors.WALL,
+        category: "special",
+        state: "solid",
+        temp: info.temp,
+        density: 99999,
+        hardness: 1,
+        tick: function(pixel) {
+            if (Math.random() < 0.18) {
+                const offsets = [
+                    [-1, -1], [0, -1], [1, -1],
+                    [-1, 0],           [1, 0],
+                    [-1, 1],  [0, 1],  [1, 1]
+                ];
+                let [dx, dy] = offsets[Math.floor(Math.random() * offsets.length)];
+                let sx = pixel.x + dx;
+                let sy = pixel.y + dy;
+                if (!outOfBounds(sx, sy) && isEmpty(sx, sy)) {
+                    createPixel("star", sx, sy);
+                }
+            }
+        }
+    };
+}
 
 // Releases blood when Cleanie or Bawee is erased with the Erase tool
 if (typeof onPixelDelete === "function") {
