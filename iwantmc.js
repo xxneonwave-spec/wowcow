@@ -154,7 +154,6 @@ elements.staff_cleanie = {
         "lava": { elem1: "staff" }
     },
     tick: function(pixel) {
-        // Fly and soar through the sky
         if (Math.random() < 0.45) {
             let dx = Math.floor(Math.random() * 3) - 1;
             let dy = Math.floor(Math.random() * 3) - 1;
@@ -162,7 +161,6 @@ elements.staff_cleanie = {
             tryMove(pixel, pixel.x + dx, pixel.y + dy);
         }
 
-        // Aim in all 8 directions to blast Ghasts and Bawees!
         if (Math.random() < 0.35) {
             const dirs = [
                 [-1, 0], [1, 0], [0, -1], [0, 1],
@@ -313,7 +311,7 @@ elements.ghast = {
     }
 };
 
-// 5. RIFT & RIFT2 (Purely two-way teleport portals)
+// 5. RIFT & RIFT2 (Two-way teleport portals)
 function handleRiftTeleport(pixel, targetRiftName) {
     const neighbors = [[0, -1], [0, 1], [-1, 0], [1, 0]];
     let exits = [];
@@ -376,7 +374,229 @@ elements.rift2 = {
     }
 };
 
-// 6. BRIGHT RADIAL-GLOWING STAR ELEMENT + REAL STAR SPAWNERS
+// 6. THE ORBITAL STRIKE CANNON (World-shattering orbital beam + multi-stage thermonuclear devastation!)
+elements.orbital_beam = {
+    color: ["#ffffff", "#e0f7ff", "#70e1ff", "#00b4d8"],
+    behavior: behaviors.WALL,
+    category: "weapons",
+    state: "gas",
+    temp: 9500,
+    density: 0.01,
+    glow: true,
+    emit: true,
+    tick: function(pixel) {
+        // Superheat and incinerate adjacent pixels
+        for (let dx = -2; dx <= 2; dx++) {
+            for (let dy = -1; dy <= 1; dy++) {
+                let nx = pixel.x + dx;
+                let ny = pixel.y + dy;
+                if (outOfBounds(nx, ny)) continue;
+                let target = pixelMap[nx][ny];
+                if (target && target.element !== "orbital_beam") {
+                    target.temp = 9500;
+                    if (Math.random() < 0.7) {
+                        if (["water", "salt_water", "sugar_water", "dirty_water"].includes(target.element)) {
+                            changePixel(target, "steam");
+                        } else if (["sand", "dirt", "grass", "stone", "gravel", "mud"].includes(target.element)) {
+                            changePixel(target, Math.random() < 0.65 ? "lava" : "plasma");
+                        } else {
+                            changePixel(target, "plasma");
+                        }
+                    }
+                }
+            }
+        }
+        pixel.life = (pixel.life || 0) + 1;
+        if (pixel.life > 18) {
+            changePixel(pixel, Math.random() < 0.4 ? "plasma" : "fire");
+        }
+    }
+};
+
+elements.orbital_strike_cannon = {
+    name: "The Orbital Strike Cannon",
+    color: ["#1e293b", "#38bdf8", "#0284c7", "#f8fafc"],
+    behavior: [
+        "XX|XX|XX",
+        "XX|XX|XX",
+        "XX|M1|XX"
+    ],
+    category: "weapons",
+    state: "solid",
+    density: 8000,
+    hardness: 0.95,
+    glow: true,
+    tick: function(pixel) {
+        pixel.charge = (pixel.charge || 0) + 1;
+
+        // Flash warning sparks while locking onto orbital coordinates
+        if (pixel.charge < 45) {
+            if (pixel.charge % 6 === 0 && !outOfBounds(pixel.x, pixel.y - 1) && isEmpty(pixel.x, pixel.y - 1)) {
+                createPixel("electric", pixel.x, pixel.y - 1);
+            }
+            return;
+        }
+
+        // FIRE THE ORBITAL STRIKE!
+        let targetX = pixel.x;
+        let targetY = pixel.y;
+
+        // 1. Slice a massive 7-pixel-wide orbital plasma column from the top of the sky all the way through the crust
+        for (let y = 0; y < height; y++) {
+            for (let dx = -3; dx <= 3; dx++) {
+                let bx = targetX + dx;
+                if (outOfBounds(bx, y)) continue;
+                let existing = pixelMap[bx][y];
+                if (existing) {
+                    if (Math.abs(dx) <= 1) {
+                        changePixel(existing, "orbital_beam");
+                    } else {
+                        existing.temp = 9500;
+                        changePixel(existing, Math.random() < 0.5 ? "plasma" : "lava");
+                    }
+                } else if (Math.abs(dx) <= 2) {
+                    createPixel("orbital_beam", bx, y);
+                }
+            }
+        }
+
+        // 2. Multi-stage apocalyptic blast wave: incinerate, melt crust to magma, and hurl debris outward
+        let blastRadius = Math.min(48, Math.floor(Math.max(width, height) * 0.42));
+        for (let dx = -blastRadius; dx <= blastRadius; dx++) {
+            for (let dy = -blastRadius; dy <= blastRadius; dy++) {
+                let dist = Math.hypot(dx, dy);
+                if (dist > blastRadius) continue;
+
+                let nx = targetX + dx;
+                let ny = targetY + dy;
+                if (outOfBounds(nx, ny)) continue;
+
+                let p = pixelMap[nx][ny];
+
+                // Inner core: complete vaporization into plasma & fire
+                if (dist < blastRadius * 0.42) {
+                    if (p) {
+                        if (Math.random() < 0.85) {
+                            deletePixel(nx, ny);
+                            if (Math.random() < 0.35) createPixel("plasma", nx, ny);
+                        } else {
+                            changePixel(p, "plasma");
+                        }
+                    } else if (Math.random() < 0.25) {
+                        createPixel("plasma", nx, ny);
+                    }
+                }
+                // Middle scorch zone: superheat everything, turn earth into molten lava & glass
+                else if (dist < blastRadius * 0.75) {
+                    if (p) {
+                        p.temp = 8000;
+                        if (["water", "salt_water", "sugar_water", "dirty_water", "ice", "snow"].includes(p.element)) {
+                            changePixel(p, "steam");
+                        } else if (["sand"].includes(p.element)) {
+                            changePixel(p, "glass");
+                        } else if (["dirt", "grass", "stone", "gravel", "mud", "clay", "iron", "steel"].includes(p.element)) {
+                            changePixel(p, Math.random() < 0.75 ? "lava" : "fire");
+                        } else if (p.element !== "orbital_beam") {
+                            changePixel(p, "fire");
+                        }
+                    } else if (Math.random() < 0.15) {
+                        createPixel("fire", nx, ny);
+                    }
+                }
+                // Outer shockwave rim: fling debris violently outward & ignite fires
+                else {
+                    if (p) {
+                        p.temp = 2500;
+                        if (Math.random() < 0.5 && p.element !== "orbital_beam") {
+                            let pushX = nx + Math.round((dx / dist) * (4 + Math.random() * 6));
+                            let pushY = ny + Math.round((dy / dist) * (4 + Math.random() * 6)) - 3;
+                            if (!outOfBounds(pushX, pushY) && isEmpty(pushX, pushY)) {
+                                movePixel(p, pushX, pushY);
+                            }
+                        }
+                    } else if (Math.random() < 0.08) {
+                        createPixel("smoke", nx, ny);
+                    }
+                }
+            }
+        }
+    }
+};
+
+// 7. STAR -> SUPERNOVA -> NEBULA LIFECYCLE + GLOWING REAL STARS
+elements.nebula = {
+    color: ["#ff4da6", "#b5179e", "#7209b7", "#4cc9f0", "#f72585", "#ffd166"],
+    behavior: [
+        "M2%8|M2%6|M2%8",
+        "M2%10|XX|M2%10",
+        "M2%8|M2%6|M2%8"
+    ],
+    category: "special",
+    state: "gas",
+    temp: 400,
+    density: 0.2,
+    glow: true,
+    emit: true,
+    tick: function(pixel) {
+        if (Math.random() < 0.06 && pixel.nebulaPalette) {
+            pixel.color = pixel.nebulaPalette[Math.floor(Math.random() * pixel.nebulaPalette.length)];
+        }
+    }
+};
+
+elements.supernova = {
+    color: ["#ffffff", "#fff3b0", "#ff9e00", "#ff006e", "#3a86ff"],
+    behavior: behaviors.WALL,
+    category: "special",
+    state: "gas",
+    temp: 9000,
+    density: 0.05,
+    glow: true,
+    emit: true,
+    tick: function(pixel) {
+        pixel.age = (pixel.age || 0) + 1;
+        let palette = pixel.nebulaPalette || ["#ff4da6", "#b5179e", "#7209b7", "#4cc9f0", "#ffd166"];
+        let rgb = pixel.starRgb || "255, 220, 180";
+
+        // Expand outward into a glowing nebula cloud and shockwave
+        if (pixel.age === 1) {
+            let radius = 8;
+            for (let dx = -radius; dx <= radius; dx++) {
+                for (let dy = -radius; dy <= radius; dy++) {
+                    let dist = Math.hypot(dx, dy);
+                    if (dist > radius || dist < 1) continue;
+                    let nx = pixel.x + dx;
+                    let ny = pixel.y + dy;
+                    if (outOfBounds(nx, ny)) continue;
+
+                    let existing = pixelMap[nx][ny];
+                    if (existing && (existing.element === "star" || starCatalog[existing.element])) {
+                        deletePixel(nx, ny);
+                    }
+
+                    if (isEmpty(nx, ny) && Math.random() < 0.65) {
+                        let elemToMake = dist < 4 ? "plasma" : "nebula";
+                        createPixel(elemToMake, nx, ny);
+                        let created = pixelMap[nx][ny];
+                        if (created && elemToMake === "nebula") {
+                            created.nebulaPalette = palette;
+                            created.starRgb = rgb;
+                            created.color = palette[Math.floor(Math.random() * palette.length)];
+                        }
+                    }
+                }
+            }
+        }
+
+        if (pixel.age > 6) {
+            changePixel(pixel, "nebula");
+            pixel.nebulaPalette = palette;
+            pixel.starRgb = rgb;
+            pixel.color = palette[Math.floor(Math.random() * palette.length)];
+        }
+    }
+};
+
 elements.star = {
     color: ["#ffffff", "#fff9d6", "#d6f0ff", "#ffe599"],
     behavior: behaviors.WALL,
@@ -396,14 +616,14 @@ elements.star = {
 };
 
 const starCatalog = {
-    rigel:      { color: ["#a8d5ff", "#cbe6ff", "#82c0ff"], rgb: "130, 192, 255", temp: 3000 },
-    betelgeuse: { color: ["#ff5722", "#ff7043", "#d84315"], rgb: "255, 87, 34",   temp: 2200 },
-    bellatrix:  { color: ["#b3dcff", "#d6ecff", "#99ccff"], rgb: "153, 204, 255", temp: 2800 },
-    sirius:     { color: ["#ffffff", "#e6f5ff", "#ccebff"], rgb: "220, 242, 255", temp: 2600 },
-    vega:       { color: ["#d9f0ff", "#ffffff", "#b8e2ff"], rgb: "184, 226, 255", temp: 2600 },
-    polaris:    { color: ["#fff7cc", "#ffeb99", "#ffffff"], rgb: "255, 235, 153", temp: 2400 },
-    antares:    { color: ["#ff3d00", "#ff6e40", "#bf360c"], rgb: "255, 61, 0",    temp: 2100 },
-    altair:     { color: ["#f2f9ff", "#ffffff", "#d9edff"], rgb: "217, 237, 255", temp: 2500 }
+    rigel:      { color: ["#a8d5ff", "#cbe6ff", "#82c0ff"], nebula: ["#4cc9f0", "#4361ee", "#7209b7", "#bde0fe"], rgb: "130, 192, 255", temp: 3000, life: 240 },
+    betelgeuse: { color: ["#ff5722", "#ff7043", "#d84315"], nebula: ["#ff0054", "#ff5400", "#ffbd00", "#9b5de5"], rgb: "255, 87, 34",   temp: 2200, life: 200 },
+    bellatrix:  { color: ["#b3dcff", "#d6ecff", "#99ccff"], nebula: ["#48cae4", "#3a86ff", "#b5179e", "#caf0f8"], rgb: "153, 204, 255", temp: 2800, life: 230 },
+    sirius:     { color: ["#ffffff", "#e6f5ff", "#ccebff"], nebula: ["#90e0ef", "#f72585", "#7209b7", "#ffffff"], rgb: "220, 242, 255", temp: 2600, life: 260 },
+    vega:       { color: ["#d9f0ff", "#ffffff", "#b8e2ff"], nebula: ["#4cc9f0", "#f72585", "#ffd166", "#e0fbfc"], rgb: "184, 226, 255", temp: 2600, life: 250 },
+    polaris:    { color: ["#fff7cc", "#ffeb99", "#ffffff"], nebula: ["#ffd166", "#f77f00", "#9b5de5", "#fff3b0"], rgb: "255, 235, 153", temp: 2400, life: 280 },
+    antares:    { color: ["#ff3d00", "#ff6e40", "#bf360c"], nebula: ["#ff006e", "#fb5607", "#ffbe0b", "#8338ec"], rgb: "255, 61, 0",    temp: 2100, life: 210 },
+    altair:     { color: ["#f2f9ff", "#ffffff", "#d9edff"], nebula: ["#00bbf9", "#f15bb5", "#fee440", "#e0fbfc"], rgb: "217, 237, 255", temp: 2500, life: 250 }
 };
 
 for (let [starName, info] of Object.entries(starCatalog)) {
@@ -418,6 +638,9 @@ for (let [starName, info] of Object.entries(starCatalog)) {
         glow: true,
         emit: true,
         tick: function(pixel) {
+            pixel.starAge = (pixel.starAge || 0) + 1;
+
+            // Spawn matching glowing starlight around the star
             if (Math.random() < 0.18) {
                 const offsets = [
                     [-1, -1], [0, -1], [1, -1],
@@ -437,11 +660,18 @@ for (let [starName, info] of Object.entries(starCatalog)) {
                     }
                 }
             }
+
+            // Go SUPERNOVA once the star reaches the end of its lifespan!
+            if (pixel.starAge >= info.life) {
+                changePixel(pixel, "supernova");
+                pixel.nebulaPalette = info.nebula;
+                pixel.starRgb = info.rgb;
+            }
         }
     };
 }
 
-// Per-pixel radial light bloom using renderEachPixel so stars visibly GLOW!
+// Per-pixel radial light bloom using renderEachPixel so stars, nebulae, and orbital beams GLOW!
 if (typeof renderEachPixel === "function") {
     renderEachPixel(function(pixel, ctx) {
         let rgb = null;
@@ -449,6 +679,14 @@ if (typeof renderEachPixel === "function") {
 
         if (pixel.element === "star") {
             rgb = pixel.starRgb || "255, 248, 214";
+        } else if (pixel.element === "nebula") {
+            rgb = pixel.starRgb || "210, 110, 255";
+        } else if (pixel.element === "supernova") {
+            rgb = "255, 245, 210";
+            isCore = true;
+        } else if (pixel.element === "orbital_beam") {
+            rgb = "112, 225, 255";
+            isCore = true;
         } else if (starCatalog[pixel.element]) {
             rgb = starCatalog[pixel.element].rgb;
             isCore = true;
