@@ -372,7 +372,7 @@ elements.rift2 = {
     }
 };
 
-// 6. STATIONARY TWINKLING STAR ELEMENT + REAL STAR SPAWNERS (Doesn't drift like smoke!)
+// 6. STATIONARY TWINKLING STAR ELEMENT (Matches the color palette of the parent star!)
 elements.star = {
     color: ["#ffffff", "#fff9d6", "#d6f0ff", "#ffe599"],
     behavior: behaviors.WALL,
@@ -382,10 +382,10 @@ elements.star = {
     density: 99999,
     hardness: 1,
     tick: function(pixel) {
-        // Twinkle in place by shifting brightness/color
+        // Twinkle within its parent star's color palette (or default starlight if placed directly)
         if (Math.random() < 0.12) {
-            const twinkleColors = ["#ffffff", "#fff9d6", "#d6f0ff", "#ffe599", "#b8dcff"];
-            pixel.color = twinkleColors[Math.floor(Math.random() * twinkleColors.length)];
+            const palette = pixel.starPalette || ["#ffffff", "#fff9d6", "#d6f0ff", "#ffe599"];
+            pixel.color = palette[Math.floor(Math.random() * palette.length)];
         }
     }
 };
@@ -422,6 +422,11 @@ for (let [starName, info] of Object.entries(starCatalog)) {
                 let sy = pixel.y + dy;
                 if (!outOfBounds(sx, sy) && isEmpty(sx, sy)) {
                     createPixel("star", sx, sy);
+                    let spawnedStar = pixelMap[sx][sy];
+                    if (spawnedStar) {
+                        spawnedStar.starPalette = info.color;
+                        spawnedStar.color = info.color[Math.floor(Math.random() * info.color.length)];
+                    }
                 }
             }
         }
