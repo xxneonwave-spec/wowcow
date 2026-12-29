@@ -40,7 +40,7 @@ elements.cleanie = {
         "virus": { elem1: "blood" }
     },
     tick: function(pixel) {
-        const waterTypes = ["water", "salt_water", "sugar_water", "dirty_water", "pool_water", "magma", "slime", "caramel", "sap", "honey", "mayo", "blood", "milk", "juice", "mercury", "ketchup"];
+        const waterTypes = ["water", "salt_water", "sugar_water", "dirty_water", "mercury", "honey", "sap", "caramel", "blood", "milk", "juice", "pool_water", "magma", "slime", "mayo", "vinegar", "ketchup"];
 
         // 1. SWIMMING: If inside or touching water, swim upward and horizontally
         let inWater = false;
