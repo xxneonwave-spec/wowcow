@@ -372,22 +372,20 @@ elements.rift2 = {
     }
 };
 
-// 6. STAR ELEMENT + REAL STAR SPAWNERS (Fixes "unknown" wrapping around stars!)
+// 6. STATIONARY TWINKLING STAR ELEMENT + REAL STAR SPAWNERS (Doesn't drift like smoke!)
 elements.star = {
     color: ["#ffffff", "#fff9d6", "#d6f0ff", "#ffe599"],
-    behavior: [
-        "M2%8|M2%8|M2%8",
-        "M2%8|CR:light%2|M2%8",
-        "M2%8|M2%8|M2%8"
-    ],
+    behavior: behaviors.WALL,
     category: "special",
-    state: "gas",
+    state: "solid",
     temp: 1500,
-    density: 0.1,
+    density: 99999,
+    hardness: 1,
     tick: function(pixel) {
-        // Twinkle and fade out naturally after glowing for a while so they don't flood the screen
-        if (Math.random() < 0.03) {
-            deletePixel(pixel.x, pixel.y);
+        // Twinkle in place by shifting brightness/color
+        if (Math.random() < 0.12) {
+            const twinkleColors = ["#ffffff", "#fff9d6", "#d6f0ff", "#ffe599", "#b8dcff"];
+            pixel.color = twinkleColors[Math.floor(Math.random() * twinkleColors.length)];
         }
     }
 };
