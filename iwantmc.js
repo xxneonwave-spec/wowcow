@@ -113,7 +113,7 @@ elements.cleanie = {
     }
 };
 
-// 2. STAFF & STAFF CLEANIE (Rides the staff in the sky and shoots Ghasts & Bawees!)
+// 2. STAFF & STAFF CLEANIE (Rides the staff in the sky and shoots Ghasts & Bawees—no trails!)
 elements.staff = {
     color: ["#d4af37", "#8b5a2b", "#f7e08b"],
     behavior: [
@@ -160,11 +160,6 @@ elements.staff_cleanie = {
             let dy = Math.floor(Math.random() * 3) - 1;
             if (pixel.y > height * 0.6 && Math.random() < 0.65) dy = -1;
             tryMove(pixel, pixel.x + dx, pixel.y + dy);
-        }
-
-        // Leave a tiny golden sparkle trail while riding the staff
-        if (Math.random() < 0.08 && !outOfBounds(pixel.x, pixel.y + 1) && isEmpty(pixel.x, pixel.y + 1)) {
-            createPixel("star", pixel.x, pixel.y + 1);
         }
 
         // Aim in all 8 directions to blast Ghasts and Bawees!
@@ -318,7 +313,7 @@ elements.ghast = {
     }
 };
 
-// 5. RIFT & RIFT2 (Rift spawns Ghasts, and Rift <-> Rift2 teleport things back and forth!)
+// 5. RIFT & RIFT2 (Purely two-way teleport portals)
 function handleRiftTeleport(pixel, targetRiftName) {
     const neighbors = [[0, -1], [0, 1], [-1, 0], [1, 0]];
     let exits = [];
@@ -361,14 +356,6 @@ elements.rift = {
     density: 99999,
     hardness: 1,
     tick: function(pixel) {
-        // Periodically spawns a Ghast out of the Rift
-        if (Math.random() < 0.006) {
-            let spawnY = pixel.y - 2;
-            if (!outOfBounds(pixel.x, spawnY) && isEmpty(pixel.x, spawnY)) {
-                createPixel("ghast", pixel.x, spawnY);
-            }
-        }
-        // Two-way teleportation to RIFT2
         handleRiftTeleport(pixel, "rift2");
     }
 };
@@ -381,7 +368,6 @@ elements.rift2 = {
     density: 99999,
     hardness: 1,
     tick: function(pixel) {
-        // Two-way teleportation back to RIFT
         handleRiftTeleport(pixel, "rift");
     }
 };
