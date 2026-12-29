@@ -113,7 +113,7 @@ elements.cleanie = {
     }
 };
 
-// 2. STAFF & STAFF CLEANIE (Rides the staff in the sky and shoots Ghasts & Bawees—no trails!)
+// 2. STAFF & STAFF CLEANIE (Rides the staff in the sky and shoots Ghasts & Bawees)
 elements.staff = {
     color: ["#d4af37", "#8b5a2b", "#f7e08b"],
     behavior: [
@@ -372,7 +372,26 @@ elements.rift2 = {
     }
 };
 
-// 6. REAL STAR ELEMENTS (Spawn sparkling stars where placed!)
+// 6. STAR ELEMENT + REAL STAR SPAWNERS (Fixes "unknown" wrapping around stars!)
+elements.star = {
+    color: ["#ffffff", "#fff9d6", "#d6f0ff", "#ffe599"],
+    behavior: [
+        "M2%8|M2%8|M2%8",
+        "M2%8|CR:light%2|M2%8",
+        "M2%8|M2%8|M2%8"
+    ],
+    category: "special",
+    state: "gas",
+    temp: 1500,
+    density: 0.1,
+    tick: function(pixel) {
+        // Twinkle and fade out naturally after glowing for a while so they don't flood the screen
+        if (Math.random() < 0.03) {
+            deletePixel(pixel.x, pixel.y);
+        }
+    }
+};
+
 const starCatalog = {
     rigel:      { color: ["#a8d5ff", "#cbe6ff", "#82c0ff"], temp: 3000 },
     betelgeuse: { color: ["#ff5722", "#ff7043", "#d84315"], temp: 2200 },
