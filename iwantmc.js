@@ -355,6 +355,8 @@ elements.rift = {
     state: "solid",
     density: 99999,
     hardness: 1,
+    glow: true,
+    emit: true,
     tick: function(pixel) {
         handleRiftTeleport(pixel, "rift2");
     }
@@ -367,12 +369,14 @@ elements.rift2 = {
     state: "solid",
     density: 99999,
     hardness: 1,
+    glow: true,
+    emit: true,
     tick: function(pixel) {
         handleRiftTeleport(pixel, "rift");
     }
 };
 
-// 6. STATIONARY TWINKLING STAR ELEMENT (Matches the color palette of the parent star!)
+// 6. BRIGHT RADIAL-GLOWING STAR ELEMENT + REAL STAR SPAWNERS
 elements.star = {
     color: ["#ffffff", "#fff9d6", "#d6f0ff", "#ffe599"],
     behavior: behaviors.WALL,
@@ -381,8 +385,9 @@ elements.star = {
     temp: 1500,
     density: 99999,
     hardness: 1,
+    glow: true,
+    emit: true,
     tick: function(pixel) {
-        // Twinkle within its parent star's color palette (or default starlight if placed directly)
         if (Math.random() < 0.12) {
             const palette = pixel.starPalette || ["#ffffff", "#fff9d6", "#d6f0ff", "#ffe599"];
             pixel.color = palette[Math.floor(Math.random() * palette.length)];
@@ -391,14 +396,14 @@ elements.star = {
 };
 
 const starCatalog = {
-    rigel:      { color: ["#a8d5ff", "#cbe6ff", "#82c0ff"], temp: 3000 },
-    betelgeuse: { color: ["#ff5722", "#ff7043", "#d84315"], temp: 2200 },
-    bellatrix:  { color: ["#b3dcff", "#d6ecff", "#99ccff"], temp: 2800 },
-    sirius:     { color: ["#ffffff", "#e6f5ff", "#ccebff"], temp: 2600 },
-    vega:       { color: ["#d9f0ff", "#ffffff", "#b8e2ff"], temp: 2600 },
-    polaris:    { color: ["#fff7cc", "#ffeb99", "#ffffff"], temp: 2400 },
-    antares:    { color: ["#ff3d00", "#ff6e40", "#bf360c"], temp: 2100 },
-    altair:     { color: ["#f2f9ff", "#ffffff", "#d9edff"], temp: 2500 }
+    rigel:      { color: ["#a8d5ff", "#cbe6ff", "#82c0ff"], rgb: "130, 192, 255", temp: 3000 },
+    betelgeuse: { color: ["#ff5722", "#ff7043", "#d84315"], rgb: "255, 87, 34",   temp: 2200 },
+    bellatrix:  { color: ["#b3dcff", "#d6ecff", "#99ccff"], rgb: "153, 204, 255", temp: 2800 },
+    sirius:     { color: ["#ffffff", "#e6f5ff", "#ccebff"], rgb: "220, 242, 255", temp: 2600 },
+    vega:       { color: ["#d9f0ff", "#ffffff", "#b8e2ff"], rgb: "184, 226, 255", temp: 2600 },
+    polaris:    { color: ["#fff7cc", "#ffeb99", "#ffffff"], rgb: "255, 235, 153", temp: 2400 },
+    antares:    { color: ["#ff3d00", "#ff6e40", "#bf360c"], rgb: "255, 61, 0",    temp: 2100 },
+    altair:     { color: ["#f2f9ff", "#ffffff", "#d9edff"], rgb: "217, 237, 255", temp: 2500 }
 };
 
 for (let [starName, info] of Object.entries(starCatalog)) {
@@ -410,6 +415,8 @@ for (let [starName, info] of Object.entries(starCatalog)) {
         temp: info.temp,
         density: 99999,
         hardness: 1,
+        glow: true,
+        emit: true,
         tick: function(pixel) {
             if (Math.random() < 0.18) {
                 const offsets = [
@@ -425,12 +432,47 @@ for (let [starName, info] of Object.entries(starCatalog)) {
                     let spawnedStar = pixelMap[sx][sy];
                     if (spawnedStar) {
                         spawnedStar.starPalette = info.color;
+                        spawnedStar.starRgb = info.rgb;
                         spawnedStar.color = info.color[Math.floor(Math.random() * info.color.length)];
                     }
                 }
             }
         }
     };
+}
+
+// Per-pixel radial light bloom using renderEachPixel so stars visibly GLOW!
+if (typeof renderEachPixel === "function") {
+    renderEachPixel(function(pixel, ctx) {
+        let rgb = null;
+        let isCore = false;
+
+        if (pixel.element === "star") {
+            rgb = pixel.starRgb || "255, 248, 214";
+        } else if (starCatalog[pixel.element]) {
+            rgb = starCatalog[pixel.element].rgb;
+            isCore = true;
+        } else {
+            return;
+        }
+
+        let ps = typeof pixelSize !== "undefined" ? pixelSize : 6;
+        let cx = (pixel.x + 0.5) * ps;
+        let cy = (pixel.y + 0.5) * ps;
+        let radius = isCore ? ps * 5.5 : ps * 2.8;
+
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        let grad = ctx.createRadialGradient(cx, cy, ps * 0.2, cx, cy, radius);
+        grad.addColorStop(0, "rgba(" + rgb + ", " + (isCore ? "0.75" : "0.45") + ")");
+        grad.addColorStop(0.45, "rgba(" + rgb + ", " + (isCore ? "0.30" : "0.15") + ")");
+        grad.addColorStop(1, "rgba(" + rgb + ", 0)");
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+    });
 }
 
 // Releases blood when Cleanie or Bawee is erased with the Erase tool
