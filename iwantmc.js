@@ -332,7 +332,6 @@ elements.wemmbu = {
     burnInto: "cooked_meat",
     breakInto: "blood",
     tick: function(pixel) {
-        // Patrol high in the sky
         if (Math.random() < 0.45) {
             let dx = Math.floor(Math.random() * 3) - 1;
             let dy = Math.floor(Math.random() * 3) - 1;
@@ -340,21 +339,15 @@ elements.wemmbu = {
             tryMove(pixel, pixel.x + dx, pixel.y + dy);
         }
 
-        // Drop payloads safely below Wemmbu so he doesn't blow himself up immediately
         let dropY = pixel.y + 4;
         if (outOfBounds(pixel.x, dropY) || !isEmpty(pixel.x, dropY)) return;
 
         let roll = Math.random();
-        // Rare drop (~0.15% per tick): The Orbital Strike Cannon!
         if (roll < 0.0015) {
             createPixel("orbital_strike_cannon", pixel.x, dropY);
-        }
-        // Occasional drop (~0.8% per tick): Earthquake bomb!
-        else if (roll < 0.0095) {
+        } else if (roll < 0.0095) {
             createPixel("earthquake_bomb", pixel.x, dropY);
-        }
-        // Frequent drop (~2.5% per tick): Explosive bomb!
-        else if (roll < 0.0345) {
+        } else if (roll < 0.0345) {
             createPixel("wemmbu_bomb", pixel.x, dropY);
         }
     }
@@ -371,7 +364,6 @@ elements.wemmbu_bomb = {
     state: "solid",
     density: 3000,
     tick: function(pixel) {
-        // Detonate into a fiery explosion as soon as it hits ground or liquid
         if (!outOfBounds(pixel.x, pixel.y + 1) && !isEmpty(pixel.x, pixel.y + 1)) {
             explodeAt(pixel.x, pixel.y, 7, "fire");
             deletePixel(pixel.x, pixel.y);
@@ -395,7 +387,6 @@ elements.earthquake_bomb = {
             let cy = pixel.y;
             deletePixel(cx, cy);
 
-            // Trigger a seismic earthquake shockwave that cracks terrain and launches debris
             let radius = 18;
             for (let dx = -radius; dx <= radius; dx++) {
                 for (let dy = -radius; dy <= radius; dy++) {
@@ -407,7 +398,6 @@ elements.earthquake_bomb = {
                     let p = pixelMap[nx][ny];
                     if (!p) continue;
 
-                    // Carve jagged fissure cracks straight down
                     if (Math.abs(dx) <= 2 && dy > 0 && Math.random() < 0.7) {
                         deletePixel(nx, ny);
                     } else if (Math.random() < 0.45 && p.element !== "rift" && p.element !== "rift2") {
@@ -423,7 +413,188 @@ elements.earthquake_bomb = {
     }
 };
 
-// 6. RIFT & RIFT2 (Two-way teleport portals)
+// 6. TEN, THE WORLD DESTROYER, AND THE SAVIOR BIRD!
+elements.ten = {
+    name: "Ten",
+    color: ["#0f172a", "#dc2626", "#f59e0b", "#f8fafc"],
+    behavior: [
+        "M2%10|M2%8|M2%10",
+        "M2%15|XX|M2%15",
+        "M2%10|M2%8|M2%10"
+    ],
+    category: "life",
+    state: "solid",
+    density: 500,
+    tempHigh: 150,
+    stateHigh: "cooked_meat",
+    tempLow: -20,
+    stateLow: "frozen_meat",
+    burn: 30,
+    burnTime: 90,
+    burnInto: "cooked_meat",
+    breakInto: "blood",
+    tick: function(pixel) {
+        pixel.age = (pixel.age || 0) + 1;
+
+        // Hover slowly in the air
+        if (Math.random() < 0.35) {
+            let dx = Math.floor(Math.random() * 3) - 1;
+            let dy = Math.floor(Math.random() * 3) - 1;
+            if (pixel.y > height * 0.5 && Math.random() < 0.6) dy = -1;
+            tryMove(pixel, pixel.x + dx, pixel.y + dy);
+        }
+
+        // Drop THE WORLD DESTROYER strictly ONCE!
+        if (!pixel.hasDropped && pixel.age >= 15) {
+            let dropY = pixel.y + 3;
+            if (!outOfBounds(pixel.x, dropY) && isEmpty(pixel.x, dropY)) {
+                createPixel("world_destroyer", pixel.x, dropY);
+                pixel.hasDropped = true;
+
+                // Summon the Savior Bird from the edge of the sky to stop Ten and disarm the bomb!
+                let spawnX = pixel.x < width / 2 ? width - 2 : 1;
+                let spawnY = Math.max(2, pixel.y - 10);
+                if (!outOfBounds(spawnX, spawnY) && isEmpty(spawnX, spawnY)) {
+                    createPixel("savior_bird", spawnX, spawnY);
+                }
+            }
+        }
+    }
+};
+
+elements.world_destroyer = {
+    name: "The World Destroyer",
+    color: ["#090d16", "#ff0055", "#7f1d1d", "#facc15"],
+    behavior: [
+        "XX|XX|XX",
+        "XX|XX|XX",
+        "XX|M1|XX"
+    ],
+    category: "weapons",
+    state: "solid",
+    density: 12000,
+    hardness: 1,
+    glow: true,
+    emit: true,
+    tick: function(pixel) {
+        pixel.fuse = (pixel.fuse || 0) + 1;
+
+        // Flash ominous red/gold sparks while counting down
+        if (pixel.fuse % 8 === 0 && !outOfBounds(pixel.x, pixel.y - 1) && isEmpty(pixel.x, pixel.y - 1)) {
+            createPixel("electric", pixel.x, pixel.y - 1);
+        }
+
+        // Make sure a Savior Bird is always inbound if one isn't already flying in
+        if (pixel.fuse === 25) {
+            let birdExists = false;
+            for (let x = 0; x < width && !birdExists; x++) {
+                for (let y = 0; y < height; y++) {
+                    if (pixelMap[x][y] && pixelMap[x][y].element === "savior_bird") {
+                        birdExists = true;
+                        break;
+                    }
+                }
+            }
+            if (!birdExists) {
+                let spawnX = pixel.x < width / 2 ? width - 2 : 1;
+                let spawnY = 2;
+                if (!outOfBounds(spawnX, spawnY) && isEmpty(spawnX, spawnY)) {
+                    createPixel("savior_bird", spawnX, spawnY);
+                }
+            }
+        }
+
+        // If somehow never intercepted by a bird after a long countdown, detonate!
+        if (pixel.fuse >= 180) {
+            explodeAt(pixel.x, pixel.y, Math.min(60, Math.floor(width * 0.5)), "plasma");
+            deletePixel(pixel.x, pixel.y);
+        }
+    }
+};
+
+elements.savior_bird = {
+    name: "Bird",
+    color: ["#38bdf8", "#f8fafc", "#fbbf24", "#0284c7"],
+    behavior: [
+        "M2%10|M2%8|M2%10",
+        "M2%15|XX|M2%15",
+        "M2%10|M2%8|M2%10"
+    ],
+    category: "life",
+    state: "solid",
+    density: 250,
+    tempHigh: 120,
+    stateHigh: "cooked_meat",
+    burn: 40,
+    burnTime: 70,
+    burnInto: "ash",
+    breakInto: "feather",
+    tick: function(pixel) {
+        // Scan the map for The World Destroyer first, then Ten
+        let target = null;
+        let bestDist = Infinity;
+
+        for (let x = 0; x < width; x++) {
+            for (let y = 0; y < height; y++) {
+                let p = pixelMap[x][y];
+                if (!p) continue;
+                if (p.element === "world_destroyer" || p.element === "ten") {
+                    // Prioritize The World Destroyer over Ten
+                    let priorityBonus = p.element === "world_destroyer" ? 0 : 1000;
+                    let d = Math.hypot(x - pixel.x, y - pixel.y) + priorityBonus;
+                    if (d < bestDist) {
+                        bestDist = d;
+                        target = p;
+                    }
+                }
+            }
+        }
+
+        if (target) {
+            // Fly swiftly toward the target (2 steps per tick so it always intercepts in time!)
+            for (let step = 0; step < 2; step++) {
+                let dx = Math.sign(target.x - pixel.x);
+                let dy = Math.sign(target.y - pixel.y);
+                let nx = pixel.x + dx;
+                let ny = pixel.y + dy;
+
+                if (!outOfBounds(nx, ny)) {
+                    let hit = pixelMap[nx][ny];
+                    if (hit && hit.element === "world_destroyer") {
+                        // Disarm and shatter The World Destroyer into harmless scrap/feathers!
+                        changePixel(hit, "scrap");
+                        if (!outOfBounds(nx, ny - 1) && isEmpty(nx, ny - 1)) {
+                            createPixel("feather", nx, ny - 1);
+                        }
+                        break;
+                    } else if (hit && hit.element === "ten") {
+                        // Knock Ten out and stop him!
+                        changePixel(hit, "feather");
+                        break;
+                    } else if (isEmpty(nx, ny)) {
+                        movePixel(pixel, nx, ny);
+                    } else {
+                        // Weave around obstacles
+                        let altY = pixel.y - 1;
+                        if (!outOfBounds(pixel.x, altY) && isEmpty(pixel.x, altY)) {
+                            movePixel(pixel, pixel.x, altY);
+                        }
+                    }
+                }
+            }
+        } else {
+            // Once Ten and The World Destroyer are stopped, soar peacefully across the sky!
+            if (Math.random() < 0.45) {
+                let dx = Math.floor(Math.random() * 3) - 1;
+                let dy = Math.floor(Math.random() * 3) - 1;
+                if (pixel.y > height * 0.4 && Math.random() < 0.65) dy = -1;
+                tryMove(pixel, pixel.x + dx, pixel.y + dy);
+            }
+        }
+    }
+};
+
+// 7. RIFT & RIFT2 (Two-way teleport portals)
 function handleRiftTeleport(pixel, targetRiftName) {
     const neighbors = [[0, -1], [0, 1], [-1, 0], [1, 0]];
     let exits = [];
@@ -486,7 +657,7 @@ elements.rift2 = {
     }
 };
 
-// 7. THE ORBITAL STRIKE CANNON (Uses real "magma" — zero UNKNOWN elements!)
+// 8. THE ORBITAL STRIKE CANNON (Uses real "magma" — zero UNKNOWN elements!)
 elements.orbital_beam = {
     color: ["#ffffff", "#e0f7ff", "#70e1ff", "#00b4d8"],
     behavior: behaviors.WALL,
@@ -625,7 +796,7 @@ elements.orbital_strike_cannon = {
     }
 };
 
-// 8. STAR -> SUPERNOVA -> NEBULA LIFECYCLE + GLOWING REAL STARS
+// 9. STAR -> SUPERNOVA -> NEBULA LIFECYCLE + GLOWING REAL STARS
 elements.nebula = {
     color: ["#ff4da6", "#b5179e", "#7209b7", "#4cc9f0", "#f72585", "#ffd166"],
     behavior: [
@@ -786,6 +957,9 @@ if (typeof renderEachPixel === "function") {
         } else if (pixel.element === "orbital_beam") {
             rgb = "112, 225, 255";
             isCore = true;
+        } else if (pixel.element === "world_destroyer") {
+            rgb = "255, 20, 90";
+            isCore = true;
         } else if (starCatalog[pixel.element]) {
             rgb = starCatalog[pixel.element].rgb;
             isCore = true;
@@ -812,11 +986,11 @@ if (typeof renderEachPixel === "function") {
     });
 }
 
-// Releases blood when Cleanie, Bawee, or Wemmbu is erased with the Erase tool
+// Releases blood when Cleanie, Bawee, Wemmbu, or Ten is erased with the Erase tool
 if (typeof onPixelDelete === "function") {
     const _oldDelete = onPixelDelete;
     onPixelDelete = function(pixel) {
-        let shouldBleed = pixel && (pixel.element === "cleanie" || pixel.element === "bawee" || pixel.element === "wemmbu");
+        let shouldBleed = pixel && (pixel.element === "cleanie" || pixel.element === "bawee" || pixel.element === "wemmbu" || pixel.element === "ten");
         let x = pixel ? pixel.x : 0;
         let y = pixel ? pixel.y : 0;
         _oldDelete.apply(this, arguments);
