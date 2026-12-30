@@ -37,7 +37,7 @@ elements.cleanie = {
         "stench": { elem1: "blood" },
         "acid_gas": { elem1: "blood" },
         "acid": { elem1: "blood" },
-        "lava": { elem1: "cooked_meat" },
+        "magma": { elem1: "cooked_meat" },
         "poison": { elem1: "blood" },
         "virus": { elem1: "blood" }
     },
@@ -151,7 +151,7 @@ elements.staff_cleanie = {
         "dirty_water": { elem2: "water", chance: 0.8 },
         "stench": { elem2: null, chance: 0.5 },
         "acid": { elem1: "staff" },
-        "lava": { elem1: "staff" }
+        "magma": { elem1: "staff" }
     },
     tick: function(pixel) {
         if (Math.random() < 0.45) {
@@ -311,7 +311,119 @@ elements.ghast = {
     }
 };
 
-// 5. RIFT & RIFT2 (Two-way teleport portals)
+// 5. WEMMBU (Flying human who drops explosions, earthquakes, and rarely The Orbital Strike Cannon!)
+elements.wemmbu = {
+    name: "Wemmbu",
+    color: ["#9333ea", "#a855f7", "#f3c69f", "#3b0764"],
+    behavior: [
+        "M2%15|M2%10|M2%15",
+        "M2%25|XX|M2%25",
+        "M2%15|M2%8|M2%15"
+    ],
+    category: "life",
+    state: "solid",
+    density: 400,
+    tempHigh: 150,
+    stateHigh: "cooked_meat",
+    tempLow: -20,
+    stateLow: "frozen_meat",
+    burn: 30,
+    burnTime: 90,
+    burnInto: "cooked_meat",
+    breakInto: "blood",
+    tick: function(pixel) {
+        // Patrol high in the sky
+        if (Math.random() < 0.45) {
+            let dx = Math.floor(Math.random() * 3) - 1;
+            let dy = Math.floor(Math.random() * 3) - 1;
+            if (pixel.y > height * 0.45 && Math.random() < 0.7) dy = -1;
+            tryMove(pixel, pixel.x + dx, pixel.y + dy);
+        }
+
+        // Drop payloads safely below Wemmbu so he doesn't blow himself up immediately
+        let dropY = pixel.y + 4;
+        if (outOfBounds(pixel.x, dropY) || !isEmpty(pixel.x, dropY)) return;
+
+        let roll = Math.random();
+        // Rare drop (~0.15% per tick): The Orbital Strike Cannon!
+        if (roll < 0.0015) {
+            createPixel("orbital_strike_cannon", pixel.x, dropY);
+        }
+        // Occasional drop (~0.8% per tick): Earthquake bomb!
+        else if (roll < 0.0095) {
+            createPixel("earthquake_bomb", pixel.x, dropY);
+        }
+        // Frequent drop (~2.5% per tick): Explosive bomb!
+        else if (roll < 0.0345) {
+            createPixel("wemmbu_bomb", pixel.x, dropY);
+        }
+    }
+};
+
+elements.wemmbu_bomb = {
+    color: ["#1f2937", "#ef4444", "#f97316"],
+    behavior: [
+        "XX|XX|XX",
+        "XX|XX|XX",
+        "M2|M1|M2"
+    ],
+    category: "weapons",
+    state: "solid",
+    density: 3000,
+    tick: function(pixel) {
+        // Detonate into a fiery explosion as soon as it hits ground or liquid
+        if (!outOfBounds(pixel.x, pixel.y + 1) && !isEmpty(pixel.x, pixel.y + 1)) {
+            explodeAt(pixel.x, pixel.y, 7, "fire");
+            deletePixel(pixel.x, pixel.y);
+        }
+    }
+};
+
+elements.earthquake_bomb = {
+    color: ["#78350f", "#b45309", "#f59e0b"],
+    behavior: [
+        "XX|XX|XX",
+        "XX|XX|XX",
+        "M2|M1|M2"
+    ],
+    category: "weapons",
+    state: "solid",
+    density: 4000,
+    tick: function(pixel) {
+        if (!outOfBounds(pixel.x, pixel.y + 1) && !isEmpty(pixel.x, pixel.y + 1)) {
+            let cx = pixel.x;
+            let cy = pixel.y;
+            deletePixel(cx, cy);
+
+            // Trigger a seismic earthquake shockwave that cracks terrain and launches debris
+            let radius = 18;
+            for (let dx = -radius; dx <= radius; dx++) {
+                for (let dy = -radius; dy <= radius; dy++) {
+                    let dist = Math.hypot(dx, dy);
+                    if (dist > radius) continue;
+                    let nx = cx + dx;
+                    let ny = cy + dy;
+                    if (outOfBounds(nx, ny)) continue;
+                    let p = pixelMap[nx][ny];
+                    if (!p) continue;
+
+                    // Carve jagged fissure cracks straight down
+                    if (Math.abs(dx) <= 2 && dy > 0 && Math.random() < 0.7) {
+                        deletePixel(nx, ny);
+                    } else if (Math.random() < 0.45 && p.element !== "rift" && p.element !== "rift2") {
+                        let jumpY = ny - (2 + Math.floor(Math.random() * 5));
+                        let jumpX = nx + (Math.floor(Math.random() * 5) - 2);
+                        if (!outOfBounds(jumpX, jumpY) && isEmpty(jumpX, jumpY)) {
+                            movePixel(p, jumpX, jumpY);
+                        }
+                    }
+                }
+            }
+        }
+    }
+};
+
+// 6. RIFT & RIFT2 (Two-way teleport portals)
 function handleRiftTeleport(pixel, targetRiftName) {
     const neighbors = [[0, -1], [0, 1], [-1, 0], [1, 0]];
     let exits = [];
@@ -374,7 +486,7 @@ elements.rift2 = {
     }
 };
 
-// 6. THE ORBITAL STRIKE CANNON (World-shattering orbital beam + multi-stage thermonuclear devastation!)
+// 7. THE ORBITAL STRIKE CANNON (Uses real "magma" — zero UNKNOWN elements!)
 elements.orbital_beam = {
     color: ["#ffffff", "#e0f7ff", "#70e1ff", "#00b4d8"],
     behavior: behaviors.WALL,
@@ -385,7 +497,6 @@ elements.orbital_beam = {
     glow: true,
     emit: true,
     tick: function(pixel) {
-        // Superheat and incinerate adjacent pixels
         for (let dx = -2; dx <= 2; dx++) {
             for (let dy = -1; dy <= 1; dy++) {
                 let nx = pixel.x + dx;
@@ -398,7 +509,7 @@ elements.orbital_beam = {
                         if (["water", "salt_water", "sugar_water", "dirty_water"].includes(target.element)) {
                             changePixel(target, "steam");
                         } else if (["sand", "dirt", "grass", "stone", "gravel", "mud"].includes(target.element)) {
-                            changePixel(target, Math.random() < 0.65 ? "lava" : "plasma");
+                            changePixel(target, Math.random() < 0.65 ? "magma" : "plasma");
                         } else {
                             changePixel(target, "plasma");
                         }
@@ -429,7 +540,6 @@ elements.orbital_strike_cannon = {
     tick: function(pixel) {
         pixel.charge = (pixel.charge || 0) + 1;
 
-        // Flash warning sparks while locking onto orbital coordinates
         if (pixel.charge < 45) {
             if (pixel.charge % 6 === 0 && !outOfBounds(pixel.x, pixel.y - 1) && isEmpty(pixel.x, pixel.y - 1)) {
                 createPixel("electric", pixel.x, pixel.y - 1);
@@ -437,11 +547,9 @@ elements.orbital_strike_cannon = {
             return;
         }
 
-        // FIRE THE ORBITAL STRIKE!
         let targetX = pixel.x;
         let targetY = pixel.y;
 
-        // 1. Slice a massive 7-pixel-wide orbital plasma column from the top of the sky all the way through the crust
         for (let y = 0; y < height; y++) {
             for (let dx = -3; dx <= 3; dx++) {
                 let bx = targetX + dx;
@@ -452,7 +560,7 @@ elements.orbital_strike_cannon = {
                         changePixel(existing, "orbital_beam");
                     } else {
                         existing.temp = 9500;
-                        changePixel(existing, Math.random() < 0.5 ? "plasma" : "lava");
+                        changePixel(existing, Math.random() < 0.5 ? "plasma" : "magma");
                     }
                 } else if (Math.abs(dx) <= 2) {
                     createPixel("orbital_beam", bx, y);
@@ -460,7 +568,6 @@ elements.orbital_strike_cannon = {
             }
         }
 
-        // 2. Multi-stage apocalyptic blast wave: incinerate, melt crust to magma, and hurl debris outward
         let blastRadius = Math.min(48, Math.floor(Math.max(width, height) * 0.42));
         for (let dx = -blastRadius; dx <= blastRadius; dx++) {
             for (let dy = -blastRadius; dy <= blastRadius; dy++) {
@@ -473,7 +580,6 @@ elements.orbital_strike_cannon = {
 
                 let p = pixelMap[nx][ny];
 
-                // Inner core: complete vaporization into plasma & fire
                 if (dist < blastRadius * 0.42) {
                     if (p) {
                         if (Math.random() < 0.85) {
@@ -485,26 +591,22 @@ elements.orbital_strike_cannon = {
                     } else if (Math.random() < 0.25) {
                         createPixel("plasma", nx, ny);
                     }
-                }
-                // Middle scorch zone: superheat everything, turn earth into molten lava & glass
-                else if (dist < blastRadius * 0.75) {
+                } else if (dist < blastRadius * 0.75) {
                     if (p) {
                         p.temp = 8000;
                         if (["water", "salt_water", "sugar_water", "dirty_water", "ice", "snow"].includes(p.element)) {
                             changePixel(p, "steam");
-                        } else if (["sand"].includes(p.element)) {
+                        } else if (p.element === "sand") {
                             changePixel(p, "glass");
                         } else if (["dirt", "grass", "stone", "gravel", "mud", "clay", "iron", "steel"].includes(p.element)) {
-                            changePixel(p, Math.random() < 0.75 ? "lava" : "fire");
+                            changePixel(p, Math.random() < 0.75 ? "magma" : "fire");
                         } else if (p.element !== "orbital_beam") {
                             changePixel(p, "fire");
                         }
                     } else if (Math.random() < 0.15) {
                         createPixel("fire", nx, ny);
                     }
-                }
-                // Outer shockwave rim: fling debris violently outward & ignite fires
-                else {
+                } else {
                     if (p) {
                         p.temp = 2500;
                         if (Math.random() < 0.5 && p.element !== "orbital_beam") {
@@ -523,7 +625,7 @@ elements.orbital_strike_cannon = {
     }
 };
 
-// 7. STAR -> SUPERNOVA -> NEBULA LIFECYCLE + GLOWING REAL STARS
+// 8. STAR -> SUPERNOVA -> NEBULA LIFECYCLE + GLOWING REAL STARS
 elements.nebula = {
     color: ["#ff4da6", "#b5179e", "#7209b7", "#4cc9f0", "#f72585", "#ffd166"],
     behavior: [
@@ -558,7 +660,6 @@ elements.supernova = {
         let palette = pixel.nebulaPalette || ["#ff4da6", "#b5179e", "#7209b7", "#4cc9f0", "#ffd166"];
         let rgb = pixel.starRgb || "255, 220, 180";
 
-        // Expand outward into a glowing nebula cloud and shockwave
         if (pixel.age === 1) {
             let radius = 8;
             for (let dx = -radius; dx <= radius; dx++) {
@@ -640,7 +741,6 @@ for (let [starName, info] of Object.entries(starCatalog)) {
         tick: function(pixel) {
             pixel.starAge = (pixel.starAge || 0) + 1;
 
-            // Spawn matching glowing starlight around the star
             if (Math.random() < 0.18) {
                 const offsets = [
                     [-1, -1], [0, -1], [1, -1],
@@ -661,7 +761,6 @@ for (let [starName, info] of Object.entries(starCatalog)) {
                 }
             }
 
-            // Go SUPERNOVA once the star reaches the end of its lifespan!
             if (pixel.starAge >= info.life) {
                 changePixel(pixel, "supernova");
                 pixel.nebulaPalette = info.nebula;
@@ -671,7 +770,7 @@ for (let [starName, info] of Object.entries(starCatalog)) {
     };
 }
 
-// Per-pixel radial light bloom using renderEachPixel so stars, nebulae, and orbital beams GLOW!
+// Per-pixel radial light bloom using renderEachPixel
 if (typeof renderEachPixel === "function") {
     renderEachPixel(function(pixel, ctx) {
         let rgb = null;
@@ -713,11 +812,11 @@ if (typeof renderEachPixel === "function") {
     });
 }
 
-// Releases blood when Cleanie or Bawee is erased with the Erase tool
+// Releases blood when Cleanie, Bawee, or Wemmbu is erased with the Erase tool
 if (typeof onPixelDelete === "function") {
     const _oldDelete = onPixelDelete;
     onPixelDelete = function(pixel) {
-        let shouldBleed = pixel && (pixel.element === "cleanie" || pixel.element === "bawee");
+        let shouldBleed = pixel && (pixel.element === "cleanie" || pixel.element === "bawee" || pixel.element === "wemmbu");
         let x = pixel ? pixel.x : 0;
         let y = pixel ? pixel.y : 0;
         _oldDelete.apply(this, arguments);
