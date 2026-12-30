@@ -413,7 +413,27 @@ elements.earthquake_bomb = {
     }
 };
 
-// 6. TEN, THE WORLD DESTROYER, AND THE SAVIOR BIRD!
+// 6. TEN, THE WORLD DESTROYER, PARROT, AND FLAMEFRAGS!
+function moveHeroToward(pixel, targetX, targetY) {
+    for (let step = 0; step < 2; step++) {
+        let dx = Math.sign(targetX - pixel.x);
+        let dy = Math.sign(targetY - pixel.y);
+        let nx = pixel.x + dx;
+        let ny = pixel.y + dy;
+
+        if (!outOfBounds(nx, ny)) {
+            if (isEmpty(nx, ny)) {
+                movePixel(pixel, nx, ny);
+            } else {
+                let altY = pixel.y - 1;
+                if (!outOfBounds(pixel.x, altY) && isEmpty(pixel.x, altY)) {
+                    movePixel(pixel, pixel.x, altY);
+                }
+            }
+        }
+    }
+}
+
 elements.ten = {
     name: "Ten",
     color: ["#0f172a", "#dc2626", "#f59e0b", "#f8fafc"],
@@ -436,28 +456,61 @@ elements.ten = {
     tick: function(pixel) {
         pixel.age = (pixel.age || 0) + 1;
 
-        // Hover slowly in the air
-        if (Math.random() < 0.35) {
-            let dx = Math.floor(Math.random() * 3) - 1;
-            let dy = Math.floor(Math.random() * 3) - 1;
-            if (pixel.y > height * 0.5 && Math.random() < 0.6) dy = -1;
-            tryMove(pixel, pixel.x + dx, pixel.y + dy);
-        }
+        // If Parrot and FlameFrags haven't talked Ten down yet, hover in the sky
+        if (!pixel.convinced) {
+            if (Math.random() < 0.35) {
+                let dx = Math.floor(Math.random() * 3) - 1;
+                let dy = Math.floor(Math.random() * 3) - 1;
+                if (pixel.y > height * 0.5 && Math.random() < 0.6) dy = -1;
+                tryMove(pixel, pixel.x + dx, pixel.y + dy);
+            }
 
-        // Drop THE WORLD DESTROYER strictly ONCE!
-        if (!pixel.hasDropped && pixel.age >= 15) {
-            let dropY = pixel.y + 3;
-            if (!outOfBounds(pixel.x, dropY) && isEmpty(pixel.x, dropY)) {
-                createPixel("world_destroyer", pixel.x, dropY);
-                pixel.hasDropped = true;
+            // Drop THE WORLD DESTROYER strictly ONCE!
+            if (!pixel.hasDropped && pixel.age >= 15) {
+                let dropY = pixel.y + 3;
+                if (!outOfBounds(pixel.x, dropY) && isEmpty(pixel.x, dropY)) {
+                    createPixel("world_destroyer", pixel.x, dropY);
+                    pixel.hasDropped = true;
 
-                // Summon the Savior Bird from the edge of the sky to stop Ten and disarm the bomb!
-                let spawnX = pixel.x < width / 2 ? width - 2 : 1;
-                let spawnY = Math.max(2, pixel.y - 10);
-                if (!outOfBounds(spawnX, spawnY) && isEmpty(spawnX, spawnY)) {
-                    createPixel("savior_bird", spawnX, spawnY);
+                    // Summon Parrot (from left) and FlameFrags (from right) to confront Ten!
+                    let parrotX = 2;
+                    let flameX = width - 3;
+                    let spawnY = Math.max(2, pixel.y - 8);
+                    if (!outOfBounds(parrotX, spawnY) && isEmpty(parrotX, spawnY)) {
+                        createPixel("parrot", parrotX, spawnY);
+                    }
+                    if (!outOfBounds(flameX, spawnY) && isEmpty(flameX, spawnY)) {
+                        createPixel("flamefrags", flameX, spawnY);
+                    }
                 }
             }
+            return;
+        }
+
+        // Once Parrot and FlameFrags convince Ten, Ten flies down to disarm The World Destroyer himself!
+        let bomb = null;
+        for (let x = 0; x < width && !bomb; x++) {
+            for (let y = 0; y < height; y++) {
+                if (pixelMap[x][y] && pixelMap[x][y].element === "world_destroyer") {
+                    bomb = pixelMap[x][y];
+                    break;
+                }
+            }
+        }
+
+        if (bomb) {
+            moveHeroToward(pixel, bomb.x, bomb.y - 1);
+            if (Math.hypot(bomb.x - pixel.x, bomb.y - pixel.y) <= 2.5) {
+                // Ten disarms The World Destroyer into harmless scrap & sparks!
+                changePixel(bomb, "scrap");
+                if (!outOfBounds(bomb.x, bomb.y - 1) && isEmpty(bomb.x, bomb.y - 1)) {
+                    createPixel("electric", bomb.x, bomb.y - 1);
+                }
+            }
+        } else if (Math.random() < 0.3) {
+            let dx = Math.floor(Math.random() * 3) - 1;
+            let dy = Math.floor(Math.random() * 3) - 1;
+            tryMove(pixel, pixel.x + dx, pixel.y + dy);
         }
     }
 };
@@ -479,42 +532,36 @@ elements.world_destroyer = {
     tick: function(pixel) {
         pixel.fuse = (pixel.fuse || 0) + 1;
 
-        // Flash ominous red/gold sparks while counting down
         if (pixel.fuse % 8 === 0 && !outOfBounds(pixel.x, pixel.y - 1) && isEmpty(pixel.x, pixel.y - 1)) {
             createPixel("electric", pixel.x, pixel.y - 1);
         }
 
-        // Make sure a Savior Bird is always inbound if one isn't already flying in
+        // If someone placed The World Destroyer manually without Ten, summon Parrot & FlameFrags to disarm it
         if (pixel.fuse === 25) {
-            let birdExists = false;
-            for (let x = 0; x < width && !birdExists; x++) {
+            let parrotExists = false;
+            let flameExists = false;
+            for (let x = 0; x < width; x++) {
                 for (let y = 0; y < height; y++) {
-                    if (pixelMap[x][y] && pixelMap[x][y].element === "savior_bird") {
-                        birdExists = true;
-                        break;
-                    }
+                    let p = pixelMap[x][y];
+                    if (!p) continue;
+                    if (p.element === "parrot") parrotExists = true;
+                    if (p.element === "flamefrags") flameExists = true;
                 }
             }
-            if (!birdExists) {
-                let spawnX = pixel.x < width / 2 ? width - 2 : 1;
-                let spawnY = 2;
-                if (!outOfBounds(spawnX, spawnY) && isEmpty(spawnX, spawnY)) {
-                    createPixel("savior_bird", spawnX, spawnY);
-                }
-            }
+            if (!parrotExists && isEmpty(2, 2)) createPixel("parrot", 2, 2);
+            if (!flameExists && isEmpty(width - 3, 2)) createPixel("flamefrags", width - 3, 2);
         }
 
-        // If somehow never intercepted by a bird after a long countdown, detonate!
-        if (pixel.fuse >= 180) {
+        if (pixel.fuse >= 220) {
             explodeAt(pixel.x, pixel.y, Math.min(60, Math.floor(width * 0.5)), "plasma");
             deletePixel(pixel.x, pixel.y);
         }
     }
 };
 
-elements.savior_bird = {
-    name: "Bird",
-    color: ["#38bdf8", "#f8fafc", "#fbbf24", "#0284c7"],
+elements.parrot = {
+    name: "Parrot",
+    color: ["#ef4444", "#22c55e", "#3b82f6", "#facc15"],
     behavior: [
         "M2%10|M2%8|M2%10",
         "M2%15|XX|M2%15",
@@ -522,74 +569,90 @@ elements.savior_bird = {
     ],
     category: "life",
     state: "solid",
-    density: 250,
-    tempHigh: 120,
+    density: 350,
+    tempHigh: 150,
     stateHigh: "cooked_meat",
-    burn: 40,
-    burnTime: 70,
-    burnInto: "ash",
-    breakInto: "feather",
+    burn: 30,
+    burnTime: 80,
+    burnInto: "cooked_meat",
+    breakInto: "blood",
     tick: function(pixel) {
-        // Scan the map for The World Destroyer first, then Ten
-        let target = null;
-        let bestDist = Infinity;
-
+        // Look for an unconvinced Ten first, otherwise look for an active World Destroyer
+        let tenTarget = null;
+        let bombTarget = null;
         for (let x = 0; x < width; x++) {
             for (let y = 0; y < height; y++) {
                 let p = pixelMap[x][y];
                 if (!p) continue;
-                if (p.element === "world_destroyer" || p.element === "ten") {
-                    // Prioritize The World Destroyer over Ten
-                    let priorityBonus = p.element === "world_destroyer" ? 0 : 1000;
-                    let d = Math.hypot(x - pixel.x, y - pixel.y) + priorityBonus;
-                    if (d < bestDist) {
-                        bestDist = d;
-                        target = p;
-                    }
-                }
+                if (p.element === "ten" && !p.convinced) tenTarget = p;
+                if (p.element === "world_destroyer") bombTarget = p;
             }
         }
 
-        if (target) {
-            // Fly swiftly toward the target (2 steps per tick so it always intercepts in time!)
-            for (let step = 0; step < 2; step++) {
-                let dx = Math.sign(target.x - pixel.x);
-                let dy = Math.sign(target.y - pixel.y);
-                let nx = pixel.x + dx;
-                let ny = pixel.y + dy;
+        if (tenTarget) {
+            moveHeroToward(pixel, tenTarget.x - 2, tenTarget.y);
+            if (Math.hypot(tenTarget.x - pixel.x, tenTarget.y - pixel.y) <= 4) {
+                tenTarget.convinced = true;
+            }
+        } else if (bombTarget) {
+            moveHeroToward(pixel, bombTarget.x - 2, bombTarget.y - 1);
+            // If Ten is gone and Parrot reaches the bomb directly, Parrot disarms it
+            if (Math.hypot(bombTarget.x - pixel.x, bombTarget.y - pixel.y) <= 2.5) {
+                changePixel(bombTarget, "scrap");
+            }
+        } else if (Math.random() < 0.45) {
+            let dx = Math.floor(Math.random() * 3) - 1;
+            let dy = Math.floor(Math.random() * 3) - 1;
+            if (pixel.y > height * 0.45 && Math.random() < 0.65) dy = -1;
+            tryMove(pixel, pixel.x + dx, pixel.y + dy);
+        }
+    }
+};
 
-                if (!outOfBounds(nx, ny)) {
-                    let hit = pixelMap[nx][ny];
-                    if (hit && hit.element === "world_destroyer") {
-                        // Disarm and shatter The World Destroyer into harmless scrap/feathers!
-                        changePixel(hit, "scrap");
-                        if (!outOfBounds(nx, ny - 1) && isEmpty(nx, ny - 1)) {
-                            createPixel("feather", nx, ny - 1);
-                        }
-                        break;
-                    } else if (hit && hit.element === "ten") {
-                        // Knock Ten out and stop him!
-                        changePixel(hit, "feather");
-                        break;
-                    } else if (isEmpty(nx, ny)) {
-                        movePixel(pixel, nx, ny);
-                    } else {
-                        // Weave around obstacles
-                        let altY = pixel.y - 1;
-                        if (!outOfBounds(pixel.x, altY) && isEmpty(pixel.x, altY)) {
-                            movePixel(pixel, pixel.x, altY);
-                        }
-                    }
-                }
+elements.flamefrags = {
+    name: "FlameFrags",
+    color: ["#ff4500", "#ff8c00", "#ffd700", "#1f2937"],
+    behavior: [
+        "M2%10|M2%8|M2%10",
+        "M2%15|XX|M2%15",
+        "M2%10|M2%8|M2%10"
+    ],
+    category: "life",
+    state: "solid",
+    density: 380,
+    tempHigh: 500,
+    stateHigh: "fire",
+    burn: 10,
+    burnTime: 100,
+    burnInto: "ash",
+    breakInto: "blood",
+    tick: function(pixel) {
+        let tenTarget = null;
+        let bombTarget = null;
+        for (let x = 0; x < width; x++) {
+            for (let y = 0; y < height; y++) {
+                let p = pixelMap[x][y];
+                if (!p) continue;
+                if (p.element === "ten" && !p.convinced) tenTarget = p;
+                if (p.element === "world_destroyer") bombTarget = p;
             }
-        } else {
-            // Once Ten and The World Destroyer are stopped, soar peacefully across the sky!
-            if (Math.random() < 0.45) {
-                let dx = Math.floor(Math.random() * 3) - 1;
-                let dy = Math.floor(Math.random() * 3) - 1;
-                if (pixel.y > height * 0.4 && Math.random() < 0.65) dy = -1;
-                tryMove(pixel, pixel.x + dx, pixel.y + dy);
+        }
+
+        if (tenTarget) {
+            moveHeroToward(pixel, tenTarget.x + 2, tenTarget.y);
+            if (Math.hypot(tenTarget.x - pixel.x, tenTarget.y - pixel.y) <= 4) {
+                tenTarget.convinced = true;
             }
+        } else if (bombTarget) {
+            moveHeroToward(pixel, bombTarget.x + 2, bombTarget.y - 1);
+            if (Math.hypot(bombTarget.x - pixel.x, bombTarget.y - pixel.y) <= 2.5) {
+                changePixel(bombTarget, "scrap");
+            }
+        } else if (Math.random() < 0.45) {
+            let dx = Math.floor(Math.random() * 3) - 1;
+            let dy = Math.floor(Math.random() * 3) - 1;
+            if (pixel.y > height * 0.45 && Math.random() < 0.65) dy = -1;
+            tryMove(pixel, pixel.x + dx, pixel.y + dy);
         }
     }
 };
@@ -986,11 +1049,12 @@ if (typeof renderEachPixel === "function") {
     });
 }
 
-// Releases blood when Cleanie, Bawee, Wemmbu, or Ten is erased with the Erase tool
+// Releases blood when Cleanie, Bawee, Wemmbu, Ten, Parrot, or FlameFrags is erased
 if (typeof onPixelDelete === "function") {
     const _oldDelete = onPixelDelete;
     onPixelDelete = function(pixel) {
-        let shouldBleed = pixel && (pixel.element === "cleanie" || pixel.element === "bawee" || pixel.element === "wemmbu" || pixel.element === "ten");
+        const bleeders = ["cleanie", "bawee", "wemmbu", "ten", "parrot", "flamefrags"];
+        let shouldBleed = pixel && bleeders.includes(pixel.element);
         let x = pixel ? pixel.x : 0;
         let y = pixel ? pixel.y : 0;
         _oldDelete.apply(this, arguments);
