@@ -1,4 +1,4 @@
-// Global lock so Ghast spawns strictly 5 pixels per click
+// Global lock so Ghast spawns strictly 5 separate pixels per click
 let spawningGhast = false;
 
 // 1. CLEANIE (Jumps, swims, purifies, shoots Bawees, and picks up STAFFs to fly!)
@@ -256,7 +256,7 @@ elements.bawee = {
     }
 };
 
-// 4. GHAST (Fixed 5-pixel spawn, flies & shoots heat_ray downward, dies to lasers)
+// 4. GHAST (Spawns 5 SEPARATE individual Ghasts spread apart, flies & shoots heat_ray downward, dies to lasers)
 elements.ghast = {
     color: ["#f5f5f5", "#e2e2e2", "#d6d6d6"],
     behavior: [
@@ -279,14 +279,29 @@ elements.ghast = {
     onPlace: function(pixel) {
         if (spawningGhast) return;
         spawningGhast = true;
-        const offsets = [[0, -1], [-1, 0], [1, 0], [0, 1]];
-        for (let [dx, dy] of offsets) {
+
+        let spawned = 0;
+        let attempts = 0;
+        let placedCoords = [[pixel.x, pixel.y]];
+
+        while (spawned < 4 && attempts < 60) {
+            attempts++;
+            let dx = Math.floor(Math.random() * 33) - 16; // -16 to +16
+            let dy = Math.floor(Math.random() * 21) - 10; // -10 to +10
             let nx = pixel.x + dx;
             let ny = pixel.y + dy;
-            if (!outOfBounds(nx, ny) && isEmpty(nx, ny)) {
-                createPixel("ghast", nx, ny);
-            }
+
+            if (outOfBounds(nx, ny) || !isEmpty(nx, ny)) continue;
+
+            // Keep at least 5 pixels of separation so they never group into a shape
+            let tooClose = placedCoords.some(([px, py]) => Math.hypot(nx - px, ny - py) < 5);
+            if (tooClose) continue;
+
+            createPixel("ghast", nx, ny);
+            placedCoords.push([nx, ny]);
+            spawned++;
         }
+
         spawningGhast = false;
     },
     tick: function(pixel) {
@@ -487,7 +502,7 @@ elements.ten = {
             return;
         }
 
-        // Once Parrot and FlameFrags convince Ten, Ten flies down to disarm The World Destroyer himself!
+        // Once Parrot and FlameFrags convince Ten, Ten flies down to disarm The World Destroyer into nothing!
         let bomb = null;
         for (let x = 0; x < width && !bomb; x++) {
             for (let y = 0; y < height; y++) {
@@ -501,10 +516,11 @@ elements.ten = {
         if (bomb) {
             moveHeroToward(pixel, bomb.x, bomb.y - 1);
             if (Math.hypot(bomb.x - pixel.x, bomb.y - pixel.y) <= 2.5) {
-                // Ten disarms The World Destroyer into harmless scrap & sparks!
-                changePixel(bomb, "scrap");
-                if (!outOfBounds(bomb.x, bomb.y - 1) && isEmpty(bomb.x, bomb.y - 1)) {
-                    createPixel("electric", bomb.x, bomb.y - 1);
+                let bx = bomb.x;
+                let by = bomb.y;
+                deletePixel(bx, by);
+                if (!outOfBounds(bx, by - 1) && isEmpty(bx, by - 1)) {
+                    createPixel("electric", bx, by - 1);
                 }
             }
         } else if (Math.random() < 0.3) {
@@ -596,9 +612,14 @@ elements.parrot = {
             }
         } else if (bombTarget) {
             moveHeroToward(pixel, bombTarget.x - 2, bombTarget.y - 1);
-            // If Ten is gone and Parrot reaches the bomb directly, Parrot disarms it
+            // If Ten is gone and Parrot reaches the bomb directly, Parrot deletes it into nothing!
             if (Math.hypot(bombTarget.x - pixel.x, bombTarget.y - pixel.y) <= 2.5) {
-                changePixel(bombTarget, "scrap");
+                let bx = bombTarget.x;
+                let by = bombTarget.y;
+                deletePixel(bx, by);
+                if (!outOfBounds(bx, by - 1) && isEmpty(bx, by - 1)) {
+                    createPixel("electric", bx, by - 1);
+                }
             }
         } else if (Math.random() < 0.45) {
             let dx = Math.floor(Math.random() * 3) - 1;
@@ -645,8 +666,14 @@ elements.flamefrags = {
             }
         } else if (bombTarget) {
             moveHeroToward(pixel, bombTarget.x + 2, bombTarget.y - 1);
+            // If Ten is gone and FlameFrags reaches the bomb directly, FlameFrags deletes it into nothing!
             if (Math.hypot(bombTarget.x - pixel.x, bombTarget.y - pixel.y) <= 2.5) {
-                changePixel(bombTarget, "scrap");
+                let bx = bombTarget.x;
+                let by = bombTarget.y;
+                deletePixel(bx, by);
+                if (!outOfBounds(bx, by - 1) && isEmpty(bx, by - 1)) {
+                    createPixel("electric", bx, by - 1);
+                }
             }
         } else if (Math.random() < 0.45) {
             let dx = Math.floor(Math.random() * 3) - 1;
