@@ -256,22 +256,94 @@ elements.bawee = {
     }
 };
 
-// 4. GHAST (Spawns as ONE unified ghost shape and moves together without splitting!)
-const GHAST_SHAPE = [
-    // Top dome of ghost head
-    [-1, -2], [0, -2], [1, -2],
-    // Upper body / eyes row
-    [-2, -1], [-1, -1], [0, -1], [1, -1], [2, -1],
-    // Middle body (center [0, 0] is the core pixel)
-    [-2, 0], [-1, 0], [0, 0], [1, 0], [2, 0],
-    // Lower body skirt
-    [-2, 1], [-1, 1], [0, 1], [1, 1], [2, 1],
-    // Hanging ghost tentacles
-    [-2, 2], [0, 2], [2, 2]
+// 4. GHAST (Exact shape from your screenshot, animated wispy tail, and flips horizontally when turning around!)
+const GHAST_FRAME_0 = [
+    // Row -3 (top tail tip)
+    [-2, -3],
+    // Row -2
+    [-2, -2], [-1, -2],
+    // Row -1
+    [-1, -1], [0, -1],
+    // Row 0 (center core [0, 0] + head)
+    [-1, 0], [0, 0], [1, 0], [2, 0], [3, 0],
+    // Row +1
+    [0, 1], [1, 1], [2, 1], [3, 1],
+    // Row +2 (bottom curve)
+    [1, 2], [2, 2], [3, 2]
 ];
 
+const GHAST_FRAME_1 = [
+    // Animated tail wag (tip shifts slightly)
+    [-3, -2],
+    [-2, -2], [-1, -2],
+    [-1, -1], [0, -1],
+    [-1, 0], [0, 0], [1, 0], [2, 0], [3, 0],
+    [0, 1], [1, 1], [2, 1], [3, 1],
+    [1, 2], [2, 2], [3, 2]
+];
+
+function rebuildGhastShape(core, targetX, targetY, dir, frameIdx) {
+    let baseShape = frameIdx === 0 ? GHAST_FRAME_0 : GHAST_FRAME_1;
+    let desiredOffsets = baseShape.map(([ox, oy]) => [ox * dir, oy]);
+    let oldParts = (core.ghastParts || []).filter(p =>
+        p && !outOfBounds(p.x, p.y) && pixelMap[p.x][p.y] === p && p.element === "ghast"
+    );
+    if (oldParts.length === 0) return false;
+
+    let oldSet = new Set(oldParts);
+    let targetCoords = desiredOffsets.map(([ox, oy]) => [targetX + ox, targetY + oy]);
+
+    // Check that every target cell is in bounds and either empty or currently part of this ghast
+    for (let [nx, ny] of targetCoords) {
+        if (outOfBounds(nx, ny)) return false;
+        let occ = pixelMap[nx][ny];
+        if (occ && !oldSet.has(occ)) return false;
+    }
+
+    // Save colors from existing parts so shading stays consistent
+    let colors = oldParts.map(p => p.color);
+    let coreColor = core.color;
+
+    // Clear all non-core parts temporarily
+    for (let p of oldParts) {
+        if (p !== core) {
+            deletePixel(p.x, p.y);
+        }
+    }
+
+    // Move the core pixel to its new position
+    if (core.x !== targetX || core.y !== targetY) {
+        movePixel(core, targetX, targetY);
+    }
+    core.color = coreColor;
+
+    // Recreate the remaining shape pixels around the core in the new direction/frame
+    spawningGhast = true;
+    let newParts = [core];
+    let colorIdx = 0;
+    for (let [nx, ny] of targetCoords) {
+        if (nx === core.x && ny === core.y) continue;
+        if (isEmpty(nx, ny)) {
+            createPixel("ghast", nx, ny);
+            let part = pixelMap[nx][ny];
+            if (part) {
+                part.isGhastCore = false;
+                part.color = colors[colorIdx % colors.length];
+                newParts.push(part);
+                colorIdx++;
+            }
+        }
+    }
+    spawningGhast = false;
+
+    core.ghastParts = newParts;
+    core.ghastDir = dir;
+    core.ghastFrame = frameIdx;
+    return true;
+}
+
 elements.ghast = {
-    color: ["#f5f5f5", "#e2e2e2", "#d6d6d6"],
+    color: ["#e6e6e6", "#dcdcdc", "#d0d0d0", "#ebe5df"],
     behavior: behaviors.WALL,
     category: "life",
     state: "solid",
@@ -290,9 +362,12 @@ elements.ghast = {
         spawningGhast = true;
 
         pixel.isGhastCore = true;
+        pixel.ghastDir = 1; // 1 = facing right (matches screenshot), -1 = facing left
+        pixel.ghastFrame = 0;
+        pixel.ghastTick = 0;
         pixel.ghastParts = [pixel];
 
-        for (let [dx, dy] of GHAST_SHAPE) {
+        for (let [dx, dy] of GHAST_FRAME_0) {
             if (dx === 0 && dy === 0) continue;
             let nx = pixel.x + dx;
             let ny = pixel.y + dy;
@@ -301,10 +376,6 @@ elements.ghast = {
                 let part = pixelMap[nx][ny];
                 if (part) {
                     part.isGhastCore = false;
-                    // Give the ghost dark eyes on [-1, -1] and [1, -1]
-                    if ((dx === -1 || dx === 1) && dy === -1) {
-                        part.color = "#2b2b2b";
-                    }
                     pixel.ghastParts.push(part);
                 }
             }
@@ -313,49 +384,45 @@ elements.ghast = {
         spawningGhast = false;
     },
     tick: function(pixel) {
-        // Only the core controls movement & shooting so the whole ghost stays grouped together!
         if (!pixel.isGhastCore) return;
 
-        // Clean up any parts that were destroyed by lasers or fire
         pixel.ghastParts = (pixel.ghastParts || []).filter(p =>
             p && !outOfBounds(p.x, p.y) && pixelMap[p.x][p.y] === p && p.element === "ghast"
         );
         if (pixel.ghastParts.length === 0) return;
 
-        // Move the entire ghost shape together as one unit
-        if (Math.random() < 0.35) {
-            let dx = Math.floor(Math.random() * 3) - 1;
-            let dy = Math.floor(Math.random() * 3) - 1;
-            if (pixel.y > height * 0.55 && Math.random() < 0.6) dy = -1;
+        pixel.ghastTick = (pixel.ghastTick || 0) + 1;
+        let dir = pixel.ghastDir || 1;
+        let frame = pixel.ghastFrame || 0;
 
-            if (dx !== 0 || dy !== 0) {
-                let partSet = new Set(pixel.ghastParts);
-                let canMoveAll = pixel.ghastParts.every(p => {
-                    let nx = p.x + dx;
-                    let ny = p.y + dy;
-                    if (outOfBounds(nx, ny)) return false;
-                    let occupant = pixelMap[nx][ny];
-                    return !occupant || partSet.has(occupant);
-                });
+        // Animate tail every 6 ticks even while hovering
+        let nextFrame = pixel.ghastTick % 6 === 0 ? (frame === 0 ? 1 : 0) : frame;
 
-                if (canMoveAll) {
-                    // Sort parts in movement direction so they don't collide with each other
-                    let sorted = [...pixel.ghastParts].sort((a, b) =>
-                        (b.x * dx + b.y * dy) - (a.x * dx + a.y * dy)
-                    );
-                    for (let p of sorted) {
-                        movePixel(p, p.x + dx, p.y + dy);
-                    }
-                }
+        if (Math.random() < 0.45) {
+            // Keep flying in current horizontal direction, occasionally turning around
+            if (Math.random() < 0.08) {
+                dir = -dir;
             }
+            let moveX = dir;
+            let moveY = Math.random() < 0.35 ? (Math.random() < 0.5 ? -1 : 1) : 0;
+            if (pixel.y > height * 0.55 && Math.random() < 0.6) moveY = -1;
+
+            // Try moving forward; if blocked by wall/edge, turn around!
+            if (!rebuildGhastShape(pixel, pixel.x + moveX, pixel.y + moveY, dir, nextFrame)) {
+                let flippedDir = -dir;
+                rebuildGhastShape(pixel, pixel.x, pixel.y, flippedDir, nextFrame);
+            }
+        } else if (nextFrame !== frame) {
+            rebuildGhastShape(pixel, pixel.x, pixel.y, dir, nextFrame);
         }
 
-        // Shoot heat_ray downward from below the ghost tentacles
+        // Shoot heat_ray downward from below the ghost
         if (Math.random() < 0.05) {
+            let fireX = pixel.x + dir * 2;
             let fireY = pixel.y + 3;
-            if (!outOfBounds(pixel.x, fireY) && isEmpty(pixel.x, fireY)) {
-                createPixel("heat_ray", pixel.x, fireY);
-                let ray = pixelMap[pixel.x][fireY];
+            if (!outOfBounds(fireX, fireY) && isEmpty(fireX, fireY)) {
+                createPixel("heat_ray", fireX, fireY);
+                let ray = pixelMap[fireX][fireY];
                 if (ray) {
                     ray.vx = 0;
                     ray.vy = 2;
