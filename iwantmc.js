@@ -256,34 +256,27 @@ elements.bawee = {
     }
 };
 
-// 4. GHAST (Exact shape from your screenshot, animated wispy tail, and flips horizontally when turning around!)
-const GHAST_FRAME_0 = [
-    // Row -3 (top tail tip)
-    [-2, -3],
-    // Row -2
-    [-2, -2], [-1, -2],
-    // Row -1
-    [-1, -1], [0, -1],
-    // Row 0 (center core [0, 0] + head)
+// 4. GHAST (Rounded ghost head in front with a flowing tail behind that ripples smoothly & flips when turning around!)
+const GHAST_HEAD = [
+    [0, -1], [1, -1], [2, -1],
     [-1, 0], [0, 0], [1, 0], [2, 0], [3, 0],
-    // Row +1
     [0, 1], [1, 1], [2, 1], [3, 1],
-    // Row +2 (bottom curve)
     [1, 2], [2, 2], [3, 2]
 ];
 
-const GHAST_FRAME_1 = [
-    // Animated tail wag (tip shifts slightly)
-    [-3, -2],
-    [-2, -2], [-1, -2],
-    [-1, -1], [0, -1],
-    [-1, 0], [0, 0], [1, 0], [2, 0], [3, 0],
-    [0, 1], [1, 1], [2, 1], [3, 1],
-    [1, 2], [2, 2], [3, 2]
+const GHAST_TAILS = [
+    // Frame 0: tail flowing straight back
+    [[-1, 1], [-2, 1], [-3, 1], [-4, 1]],
+    // Frame 1: gentle upward wave
+    [[-1, 1], [-2, 0], [-3, 0], [-4, -1]],
+    // Frame 2: tail flowing straight back
+    [[-1, 1], [-2, 1], [-3, 1], [-4, 1]],
+    // Frame 3: gentle downward wave
+    [[-1, 1], [-2, 2], [-3, 2], [-4, 2]]
 ];
 
 function rebuildGhastShape(core, targetX, targetY, dir, frameIdx) {
-    let baseShape = frameIdx === 0 ? GHAST_FRAME_0 : GHAST_FRAME_1;
+    let baseShape = [...GHAST_HEAD, ...GHAST_TAILS[frameIdx % GHAST_TAILS.length]];
     let desiredOffsets = baseShape.map(([ox, oy]) => [ox * dir, oy]);
     let oldParts = (core.ghastParts || []).filter(p =>
         p && !outOfBounds(p.x, p.y) && pixelMap[p.x][p.y] === p && p.element === "ghast"
@@ -362,12 +355,13 @@ elements.ghast = {
         spawningGhast = true;
 
         pixel.isGhastCore = true;
-        pixel.ghastDir = 1; // 1 = facing right (matches screenshot), -1 = facing left
+        pixel.ghastDir = 1; // 1 = facing right, -1 = facing left
         pixel.ghastFrame = 0;
         pixel.ghastTick = 0;
         pixel.ghastParts = [pixel];
 
-        for (let [dx, dy] of GHAST_FRAME_0) {
+        let initialShape = [...GHAST_HEAD, ...GHAST_TAILS[0]];
+        for (let [dx, dy] of initialShape) {
             if (dx === 0 && dy === 0) continue;
             let nx = pixel.x + dx;
             let ny = pixel.y + dy;
@@ -395,8 +389,8 @@ elements.ghast = {
         let dir = pixel.ghastDir || 1;
         let frame = pixel.ghastFrame || 0;
 
-        // Animate tail every 6 ticks even while hovering
-        let nextFrame = pixel.ghastTick % 6 === 0 ? (frame === 0 ? 1 : 0) : frame;
+        // Smoothly ripple the tail every 4 ticks
+        let nextFrame = pixel.ghastTick % 4 === 0 ? (frame + 1) % GHAST_TAILS.length : frame;
 
         if (Math.random() < 0.45) {
             // Keep flying in current horizontal direction, occasionally turning around
