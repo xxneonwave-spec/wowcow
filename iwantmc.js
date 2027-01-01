@@ -1,4 +1,4 @@
-// Global lock so Ghast spawns strictly 5 separate pixels per click
+// Global lock so Ghast spawns strictly one unified ghost shape per click
 let spawningGhast = false;
 
 // 1. CLEANIE (Jumps, swims, purifies, shoots Bawees, and picks up STAFFs to fly!)
@@ -256,14 +256,23 @@ elements.bawee = {
     }
 };
 
-// 4. GHAST (Spawns 5 SEPARATE individual Ghasts spread apart, flies & shoots heat_ray downward, dies to lasers)
+// 4. GHAST (Spawns as ONE unified ghost shape and moves together without splitting!)
+const GHAST_SHAPE = [
+    // Top dome of ghost head
+    [-1, -2], [0, -2], [1, -2],
+    // Upper body / eyes row
+    [-2, -1], [-1, -1], [0, -1], [1, -1], [2, -1],
+    // Middle body (center [0, 0] is the core pixel)
+    [-2, 0], [-1, 0], [0, 0], [1, 0], [2, 0],
+    // Lower body skirt
+    [-2, 1], [-1, 1], [0, 1], [1, 1], [2, 1],
+    // Hanging ghost tentacles
+    [-2, 2], [0, 2], [2, 2]
+];
+
 elements.ghast = {
     color: ["#f5f5f5", "#e2e2e2", "#d6d6d6"],
-    behavior: [
-        "M2%10|M2%8|M2%10",
-        "M2%15|XX|M2%15",
-        "M2%10|M2%8|M2%10"
-    ],
+    behavior: behaviors.WALL,
     category: "life",
     state: "solid",
     density: 100,
@@ -280,40 +289,70 @@ elements.ghast = {
         if (spawningGhast) return;
         spawningGhast = true;
 
-        let spawned = 0;
-        let attempts = 0;
-        let placedCoords = [[pixel.x, pixel.y]];
+        pixel.isGhastCore = true;
+        pixel.ghastParts = [pixel];
 
-        while (spawned < 4 && attempts < 60) {
-            attempts++;
-            let dx = Math.floor(Math.random() * 33) - 16; // -16 to +16
-            let dy = Math.floor(Math.random() * 21) - 10; // -10 to +10
+        for (let [dx, dy] of GHAST_SHAPE) {
+            if (dx === 0 && dy === 0) continue;
             let nx = pixel.x + dx;
             let ny = pixel.y + dy;
-
-            if (outOfBounds(nx, ny) || !isEmpty(nx, ny)) continue;
-
-            // Keep at least 5 pixels of separation so they never group into a shape
-            let tooClose = placedCoords.some(([px, py]) => Math.hypot(nx - px, ny - py) < 5);
-            if (tooClose) continue;
-
-            createPixel("ghast", nx, ny);
-            placedCoords.push([nx, ny]);
-            spawned++;
+            if (!outOfBounds(nx, ny) && isEmpty(nx, ny)) {
+                createPixel("ghast", nx, ny);
+                let part = pixelMap[nx][ny];
+                if (part) {
+                    part.isGhastCore = false;
+                    // Give the ghost dark eyes on [-1, -1] and [1, -1]
+                    if ((dx === -1 || dx === 1) && dy === -1) {
+                        part.color = "#2b2b2b";
+                    }
+                    pixel.ghastParts.push(part);
+                }
+            }
         }
 
         spawningGhast = false;
     },
     tick: function(pixel) {
+        // Only the core controls movement & shooting so the whole ghost stays grouped together!
+        if (!pixel.isGhastCore) return;
+
+        // Clean up any parts that were destroyed by lasers or fire
+        pixel.ghastParts = (pixel.ghastParts || []).filter(p =>
+            p && !outOfBounds(p.x, p.y) && pixelMap[p.x][p.y] === p && p.element === "ghast"
+        );
+        if (pixel.ghastParts.length === 0) return;
+
+        // Move the entire ghost shape together as one unit
         if (Math.random() < 0.35) {
             let dx = Math.floor(Math.random() * 3) - 1;
             let dy = Math.floor(Math.random() * 3) - 1;
             if (pixel.y > height * 0.55 && Math.random() < 0.6) dy = -1;
-            tryMove(pixel, pixel.x + dx, pixel.y + dy);
+
+            if (dx !== 0 || dy !== 0) {
+                let partSet = new Set(pixel.ghastParts);
+                let canMoveAll = pixel.ghastParts.every(p => {
+                    let nx = p.x + dx;
+                    let ny = p.y + dy;
+                    if (outOfBounds(nx, ny)) return false;
+                    let occupant = pixelMap[nx][ny];
+                    return !occupant || partSet.has(occupant);
+                });
+
+                if (canMoveAll) {
+                    // Sort parts in movement direction so they don't collide with each other
+                    let sorted = [...pixel.ghastParts].sort((a, b) =>
+                        (b.x * dx + b.y * dy) - (a.x * dx + a.y * dy)
+                    );
+                    for (let p of sorted) {
+                        movePixel(p, p.x + dx, p.y + dy);
+                    }
+                }
+            }
         }
 
-        if (Math.random() < 0.04) {
-            let fireY = pixel.y + 2;
+        // Shoot heat_ray downward from below the ghost tentacles
+        if (Math.random() < 0.05) {
+            let fireY = pixel.y + 3;
             if (!outOfBounds(pixel.x, fireY) && isEmpty(pixel.x, fireY)) {
                 createPixel("heat_ray", pixel.x, fireY);
                 let ray = pixelMap[pixel.x][fireY];
@@ -612,7 +651,7 @@ elements.parrot = {
             }
         } else if (bombTarget) {
             moveHeroToward(pixel, bombTarget.x - 2, bombTarget.y - 1);
-            // If Ten is gone and Parrot reaches the bomb directly, Parrot deletes it into nothing!
+            // Parrot deletes The World Destroyer into nothing!
             if (Math.hypot(bombTarget.x - pixel.x, bombTarget.y - pixel.y) <= 2.5) {
                 let bx = bombTarget.x;
                 let by = bombTarget.y;
@@ -666,7 +705,7 @@ elements.flamefrags = {
             }
         } else if (bombTarget) {
             moveHeroToward(pixel, bombTarget.x + 2, bombTarget.y - 1);
-            // If Ten is gone and FlameFrags reaches the bomb directly, FlameFrags deletes it into nothing!
+            // FlameFrags deletes The World Destroyer into nothing!
             if (Math.hypot(bombTarget.x - pixel.x, bombTarget.y - pixel.y) <= 2.5) {
                 let bx = bombTarget.x;
                 let by = bombTarget.y;
